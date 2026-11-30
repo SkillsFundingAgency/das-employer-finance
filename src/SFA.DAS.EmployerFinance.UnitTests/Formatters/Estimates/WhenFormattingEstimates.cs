@@ -43,7 +43,7 @@ public class WhenFormattingEstimates
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
         lines.Should().HaveCount(3);
-        lines[0].Should().Be(EstimatesDownloadColumns.Disclaimer);
+        lines[0].Should().Be("\"" + EstimatesDownloadColumns.Disclaimer + "\"");
         lines[1].Should().Be(string.Join(",", ExpectedHeaders));
         lines[2].Should().Be("Nov-26,10000.00,-400.00,-100.00,-250.25,75.00,675.00,1500.50,-50.00,10700.25");
         formatter.DownloadFormatType.Should().Be(DownloadFormatType.CSV);
@@ -90,7 +90,7 @@ public class WhenFormattingEstimates
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
         lines.Should().Equal(
-            EstimatesDownloadColumns.Disclaimer,
+            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
             string.Join(",", ExpectedHeaders.Except(CoInvestmentHeaders)),
             "Nov-26,100.00,0.00,0.00,0.00,10.00,0.00,110.00",
             "Dec-26,110.00,0.00,0.00,0.00,10.00,0.00,120.00");
@@ -109,7 +109,7 @@ public class WhenFormattingEstimates
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
         lines.Should().Equal(
-            EstimatesDownloadColumns.Disclaimer,
+            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
             string.Join(",", ExpectedHeaders),
             "Nov-26,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00");
     }
@@ -129,7 +129,7 @@ public class WhenFormattingEstimates
 
         // a month that is not in co-investment shows zero rather than being left blank
         lines.Should().Equal(
-            EstimatesDownloadColumns.Disclaimer,
+            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
             string.Join(",", ExpectedHeaders),
             "Nov-26,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00",
             "Dec-26,0.00,0.00,0.00,0.00,50.00,450.00,0.00,0.00,0.00");
