@@ -273,7 +273,7 @@ public class WhenIGetEmployerTransactions : QueryBaseTest<GetEmployerAccountTran
         //Assert
         var actualTransaction = actual.Data.TransactionLines.First();
 
-        actualTransaction.Description.Should().Be("Levy");
+        actualTransaction.Description.Should().Be("Levy declared this month");
         actualTransaction.Amount.Should().Be(transaction.Amount);
     }
 
@@ -463,10 +463,12 @@ public class WhenIGetEmployerTransactions : QueryBaseTest<GetEmployerAccountTran
         {
             ReceiverAccountName = "Test Corp",
             TransactionType = TransactionItemType.Transfer,
-            Amount = 2035.20M
+            Amount = 2035.20M,
+            ProviderName = "Test Provider",
+            SenderAccountId = -9
         };
 
-        var expectedDescription = $"Transfer sent to {transaction.ReceiverAccountName}";
+        var expectedDescription = $"Paid using transfer from {transaction.SenderAccountName}";
 
         _dasLevyService.Setup(x =>
                 x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
@@ -481,7 +483,9 @@ public class WhenIGetEmployerTransactions : QueryBaseTest<GetEmployerAccountTran
         //Assert
         var actualTransaction = actual.Data.TransactionLines.First();
 
-        actualTransaction.Description.Should().Be(expectedDescription);
+        //actualTransaction.TransferSourceDescription.Should().Be(expectedDescription);
+        //actualTransaction.Description.Should().Be(transaction.ProviderName);
+        actualTransaction.Description.Should().Be($"Transfer received from {transaction.SenderAccountName}");
         actualTransaction.Amount.Should().Be(transaction.Amount);
     }
 
@@ -519,6 +523,124 @@ public class WhenIGetEmployerTransactions : QueryBaseTest<GetEmployerAccountTran
     }
 
     [Test]
+    public async Task ThenTransferSourceDescriptionIsSetWhenTransferSenderLookupReturnsAName()
+    {
+        //Arrange
+        const long ukprn = 100;
+        const string senderName = "Sending Employer Ltd";
+        var transaction = new PaymentTransactionLine
+        {
+            UkPrn = ukprn,
+            TransactionType = TransactionItemType.Payment,
+            Amount = 500M,
+            PeriodEnd = "18-19"
+        };
+
+        _dasLevyService.Setup(x => x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(new TransactionLine[] { transaction });
+
+        _dasLevyService.Setup(x => x.GetProviderName(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
+            .ReturnsAsync("Test Provider");
+
+        _dasLevyService.Setup(x => x.GetTransferSenderAccountNames(It.IsAny<long>(), transaction.PeriodEnd))
+            .ReturnsAsync(new Dictionary<long, TransferSenderInfo> { { ukprn, new TransferSenderInfo(senderName, false) } });
+
+        //Act
+        var actual = await RequestHandler.Handle(_request, CancellationToken.None);
+
+        //Assert
+        var actualTransaction = actual.Data.TransactionLines.First();
+        actualTransaction.TransferSourceDescription.Should().Be($"Paid using transfer from {senderName}");
+    }
+
+    [Test]
+    public async Task ThenTransferSourceDescriptionIsNullWhenTransferSenderLookupReturnsEmptyDictionary()
+    {
+        //Arrange
+        var transaction = new PaymentTransactionLine
+        {
+            UkPrn = 100,
+            TransactionType = TransactionItemType.Payment,
+            Amount = 500M,
+            PeriodEnd = "18-19"
+        };
+
+        _dasLevyService.Setup(x => x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(new TransactionLine[] { transaction });
+
+        _dasLevyService.Setup(x => x.GetProviderName(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
+            .ReturnsAsync("Test Provider");
+
+        _dasLevyService.Setup(x => x.GetTransferSenderAccountNames(It.IsAny<long>(), transaction.PeriodEnd))
+            .ReturnsAsync(new Dictionary<long, TransferSenderInfo>());
+
+        //Act
+        var actual = await RequestHandler.Handle(_request, CancellationToken.None);
+
+        //Assert
+        var actualTransaction = actual.Data.TransactionLines.First();
+        actualTransaction.TransferSourceDescription.Should().BeNull();
+    }
+
+    [Test]
+    public async Task ThenTransferSourceDescriptionUsesPartialMessageWhenMixedTransferAndLevyPayments()
+    {
+        //Arrange
+        const long ukprn = 100;
+        const string senderName = "Sending Employer Ltd";
+        var transaction = new PaymentTransactionLine
+        {
+            UkPrn = ukprn,
+            TransactionType = TransactionItemType.Payment,
+            Amount = 500M,
+            PeriodEnd = "18-19"
+        };
+
+        _dasLevyService.Setup(x => x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(new TransactionLine[] { transaction });
+
+        _dasLevyService.Setup(x => x.GetProviderName(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
+            .ReturnsAsync("Test Provider");
+
+        _dasLevyService.Setup(x => x.GetTransferSenderAccountNames(It.IsAny<long>(), transaction.PeriodEnd))
+            .ReturnsAsync(new Dictionary<long, TransferSenderInfo> { { ukprn, new TransferSenderInfo(senderName, true) } });
+
+        //Act
+        var actual = await RequestHandler.Handle(_request, CancellationToken.None);
+
+        //Assert
+        var actualTransaction = actual.Data.TransactionLines.First();
+        actualTransaction.TransferSourceDescription.Should().Be($"Includes transfer from {senderName}");
+    }
+
+    [Test]
+    public async Task ThenTransferSenderLookupIsOnlyCalledOncePerPeriodEnd()
+    {
+        //Arrange
+        const string periodEnd = "18-19";
+        var transactions = new TransactionLine[]
+        {
+            new PaymentTransactionLine { UkPrn = 100, TransactionType = TransactionItemType.Payment, Amount = 100M, PeriodEnd = periodEnd },
+            new PaymentTransactionLine { UkPrn = 200, TransactionType = TransactionItemType.Payment, Amount = 200M, PeriodEnd = periodEnd }
+        };
+
+        _dasLevyService.Setup(x => x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(transactions);
+
+        _dasLevyService.Setup(x => x.GetProviderName(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
+            .ReturnsAsync("Test Provider");
+
+        _dasLevyService.Setup(x => x.GetTransferSenderAccountNames(It.IsAny<long>(), periodEnd))
+            .ReturnsAsync(new Dictionary<long, TransferSenderInfo>());
+
+        //Act
+        await RequestHandler.Handle(_request, CancellationToken.None);
+
+        //Assert
+        _dasLevyService.Verify(x => x.GetTransferSenderAccountNames(It.IsAny<long>(), periodEnd), Times.Once);
+    }
+
+    [Test]
     public async Task ThenIShouldGetBackCorrectExpiredFundTransactions()
     {
         //Arrange
@@ -528,7 +650,7 @@ public class WhenIGetEmployerTransactions : QueryBaseTest<GetEmployerAccountTran
             Amount = 2035.20M
         };
 
-        var expectedDescription = "Expired levy";
+        var expectedDescription = "Expired levy this month";
 
         _dasLevyService.Setup(x =>
                 x.GetAccountTransactionsByDateRange(It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<DateTime>()))

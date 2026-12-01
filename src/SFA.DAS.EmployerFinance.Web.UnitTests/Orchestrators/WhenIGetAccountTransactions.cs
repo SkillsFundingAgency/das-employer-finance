@@ -7,6 +7,7 @@ using SFA.DAS.EmployerFinance.Models.Payments;
 using SFA.DAS.EmployerFinance.Models.Transaction;
 using SFA.DAS.EmployerFinance.Queries.GetEmployerAccount;
 using SFA.DAS.EmployerFinance.Queries.GetEmployerAccountTransactions;
+using SFA.DAS.EmployerFinance.Services.Contracts;
 using SFA.DAS.EmployerFinance.Web.Orchestrators;
 using SFA.DAS.Encoding;
 using SFA.DAS.GovUK.Auth.Employer;
@@ -51,7 +52,15 @@ public class WhenIGetAccountTransactions
 
         SetupGetTransactionsResponse(2017, 5);
 
-        _orchestrator = new EmployerAccountTransactionsOrchestrator(_accountApiClient.Object, _mediator.Object, _currentTime.Object, Mock.Of<ILogger<EmployerAccountTransactionsOrchestrator>>(), Mock.Of<IEncodingService>(),Mock.Of<IAuthenticationOrchestrator>(),Mock.Of<IGovAuthEmployerAccountService>(), Mock.Of<EmployerFinanceWebConfiguration>());
+        _orchestrator = new EmployerAccountTransactionsOrchestrator(_accountApiClient.Object,
+            _mediator.Object,
+            _currentTime.Object, 
+            Mock.Of<ILogger<EmployerAccountTransactionsOrchestrator>>(),
+            Mock.Of<IEncodingService>(),
+            Mock.Of<IAuthenticationOrchestrator>(),
+            Mock.Of<IGovAuthEmployerAccountService>(),
+            Mock.Of<IOuterApiService>(), 
+            Mock.Of<EmployerFinanceWebConfiguration>());
     }
 
     [Test]
@@ -250,6 +259,33 @@ public class WhenIGetAccountTransactions
         actualTransactions.Should().NotBeNull();
         actualTransactions.Single(t => t.TransactionType == TransactionItemType.Declaration).Amount.Should().Be(levyTransactions.Sum(t => t.Amount));
     }
+    
+    [Test]
+    public async Task ThenTransactionsShouldBeOrderedByDateCreatedDesc()
+    {
+        //Arrange           
+        var levyTransactions = new List<LevyDeclarationTransactionLine>
+        {
+            CreateLevyTransaction(new DateTime(2017, 5, 18), 200, DateTime.Now.AddDays(1)),
+            CreateLevyTransaction(new DateTime(2017, 6, 18), 300, DateTime.Now.AddDays(-4)),
+            CreateLevyTransaction(new DateTime(2017, 7, 18), 500, DateTime.Now.AddDays(0))
+        };
+
+        var transactions = new List<TransactionLine>();
+
+        transactions.AddRange(levyTransactions);
+        transactions.Add(new PaymentTransactionLine { Amount = 200, TransactionType = TransactionItemType.Payment });
+
+        SetupGetTransactionsResponse(2018, 2, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 0, 0);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions.Should().NotBeNull();
+        actualTransactions.Should().BeInDescendingOrder(x => x.DateCreated);
+    }
 
     private void SetupGetTransactionsResponse(int year, int month)
     {
@@ -280,15 +316,133 @@ public class WhenIGetAccountTransactions
             });
     }
 
-    private static LevyDeclarationTransactionLine CreateLevyTransaction(DateTime submissionDate, int amount)
+    [Test]
+    public async Task ThenExpiredFundAndShortExpiredFundTransactionsOnTheSameDayAreAggregatedIntoOneTransaction()
+    {
+        //Arrange
+        var date = new DateTime(2017, 5, 18);
+        var transactions = new List<TransactionLine>
+        {
+            CreateExpiredFundTransaction(date, 100, TransactionItemType.ExpiredFund),
+            CreateExpiredFundTransaction(date, 50, TransactionItemType.ShortExpiredFund)
+        };
+
+        SetupGetTransactionsResponse(2017, 5, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 2017, 5);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions!.Count(t => t.TransactionType == TransactionItemType.ExpiredFund).Should().Be(1);
+    }
+
+    [Test]
+    public async Task ThenAggregatedExpiredFundsTransactionTypeIsExpiredFund()
+    {
+        //Arrange
+        var date = new DateTime(2017, 5, 18);
+        var transactions = new List<TransactionLine>
+        {
+            CreateExpiredFundTransaction(date, 100, TransactionItemType.ShortExpiredFund)
+        };
+
+        SetupGetTransactionsResponse(2017, 5, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 2017, 5);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions.Should().NotContain(t => t.TransactionType == TransactionItemType.ShortExpiredFund);
+        actualTransactions.Should().Contain(t => t.TransactionType == TransactionItemType.ExpiredFund);
+    }
+
+    [Test]
+    public async Task ThenAggregatedExpiredFundsTransactionHasCorrectAmount()
+    {
+        //Arrange
+        var date = new DateTime(2017, 5, 18);
+        var transactions = new List<TransactionLine>
+        {
+            CreateExpiredFundTransaction(date, 100, TransactionItemType.ExpiredFund),
+            CreateExpiredFundTransaction(date, 50, TransactionItemType.ShortExpiredFund)
+        };
+
+        SetupGetTransactionsResponse(2017, 5, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 2017, 5);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions!.Single(t => t.TransactionType == TransactionItemType.ExpiredFund).Amount.Should().Be(150);
+    }
+
+    [Test]
+    public async Task ThenExpiredFundsAggregationDoesNotAffectOtherTransactions()
+    {
+        //Arrange
+        var date = new DateTime(2017, 5, 18);
+        var transactions = new List<TransactionLine>
+        {
+            CreateExpiredFundTransaction(date, 100, TransactionItemType.ExpiredFund),
+            CreateExpiredFundTransaction(date, 50, TransactionItemType.ShortExpiredFund),
+            new PaymentTransactionLine { Amount = 200, TransactionType = TransactionItemType.Payment, DateCreated = date }
+        };
+
+        SetupGetTransactionsResponse(2017, 5, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 2017, 5);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions.Should().Contain(t => t.TransactionType == TransactionItemType.Payment);
+        actualTransactions!.Length.Should().Be(2);
+    }
+
+    [Test]
+    public async Task ThenExpiredFundsOnDifferentDaysProduceSeparateAggregatedLines()
+    {
+        //Arrange
+        var transactions = new List<TransactionLine>
+        {
+            CreateExpiredFundTransaction(new DateTime(2017, 5, 18), 100, TransactionItemType.ExpiredFund),
+            CreateExpiredFundTransaction(new DateTime(2017, 5, 19), 200, TransactionItemType.ExpiredFund)
+        };
+
+        SetupGetTransactionsResponse(2017, 5, transactions);
+
+        //Act
+        var result = await _orchestrator.GetAccountTransactions(HashedAccountId, 2017, 5);
+        var actualTransactions = result?.Data?.Model?.Data?.TransactionLines;
+
+        //Assert
+        actualTransactions!.Count(t => t.TransactionType == TransactionItemType.ExpiredFund).Should().Be(2);
+    }
+
+    private static LevyDeclarationTransactionLine CreateLevyTransaction(DateTime submissionDate, int amount, DateTime? dateCreated = null)
     {
         return new LevyDeclarationTransactionLine
         {
             Amount = amount,
-            DateCreated = DateTime.Now,
+            DateCreated = dateCreated ?? DateTime.Now,
             TransactionDate = submissionDate,
             TransactionType = TransactionItemType.Declaration,
             Description = "Levy"
+        };
+    }
+
+    private static TransactionLine CreateExpiredFundTransaction(DateTime date, decimal amount, TransactionItemType type)
+    {
+        return new TransactionLine
+        {
+            Amount = amount,
+            DateCreated = date,
+            TransactionDate = date,
+            TransactionType = type,
+            Description = "Expired Funds"
         };
     }
 }

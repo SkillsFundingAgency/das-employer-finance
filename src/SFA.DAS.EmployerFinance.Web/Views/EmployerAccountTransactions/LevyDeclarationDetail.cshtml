@@ -1,14 +1,11 @@
 ﻿@using System.Globalization
-@using SFA.DAS.EmployerFinance.Interfaces
-@using SFA.DAS.EmployerFinance.Web.Infrastructure
-
-@inject IUrlActionHelper UrlHelpers;
 
 @model SFA.DAS.EmployerFinance.Web.Orchestrators.OrchestratorResponse<TransactionLineViewModel<SFA.DAS.EmployerFinance.Models.Levy.LevyDeclarationTransactionLine>>
 
 @{
     var culture = new CultureInfo("en-GB");
-    var paymentType = "Levy";
+    var paymentType = "Levy declared this month";
+    var colSpan = "5"; 
     if (Model.Data.Amount < 0)
     {
         paymentType = "Adjustment";
@@ -17,6 +14,10 @@
     ViewBag.Title = paymentType;
     ViewBag.Section = "finance";
     ViewBag.GaData.Vpv = $"/finance/{ViewBag.PageID}";
+    if (!Model.Data.ShouldShowTopUp)
+    {
+        colSpan = "4";
+    }
 }
 
 
@@ -27,7 +28,7 @@
         <hr class="govuk-section-break govuk-section-break--visible">
         <dl class="govuk-summary-list">
             <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">Date </dt>
+                <dt class="govuk-summary-list__key">Date received</dt>
                 <dd class="govuk-summary-list__value">@Model.Data.TransactionDate.ToGdsFormatFull()</dd>
             </div>
         </dl>
@@ -38,11 +39,14 @@
 <table class="govuk-table das-table--responsive govuk-!-font-size-16">
     <thead class="govuk-table__head">
         <tr class="govuk-table__row">
-            <th class="govuk-table__header" scope="col">PAYE scheme</th>
+            <th class="govuk-table__header das-table-cell-width-20" scope="col">PAYE scheme</th>
             <th class="govuk-table__header" scope="col">Payroll date</th>
             <th class="govuk-table__header govuk-table__header--numeric" scope="col">Levy declared</th>
             <th class="govuk-table__header govuk-table__header--numeric" scope="col">English %</th>
-            <th class="govuk-table__header govuk-table__header--numeric" scope="col">10% top up</th>
+            @if (Model.Data.ShouldShowTopUp)
+            {
+                <th class="govuk-table__header govuk-table__header--numeric" scope="col">10% top up</th>
+            }
             <th class="govuk-table__header govuk-table__header--numeric" scope="col">Your funds</th>
         </tr>
     </thead>
@@ -69,19 +73,22 @@
                 <td data-label="English %" class="govuk-table__cell govuk-table__cell--numeric">
                     @($"{aggregationLineItem.EnglishFraction:P3}")
                 </td>
-                <td data-label="10% top up" class="govuk-table__cell govuk-table__cell--numeric">
-                    @(aggregationLineItem.TopUp.ToString("C2", culture))
-                </td>
+                @if (Model.Data.ShouldShowTopUp)
+                {
+                    <td data-label="10% top up" class="govuk-table__cell govuk-table__cell--numeric">
+                        @(aggregationLineItem.TopUp.ToString("C2", culture))
+                    </td>    
+                }
                 <td data-label="Your funds" class="govuk-table__cell govuk-table__cell--numeric">
                     @((aggregationLineItem.LineAmount).ToString("C2", culture))
                 </td>
             </tr>
         }
     }
-        <tr class="govuk-table__row">
-            <td class="govuk-table__cell app-table__cell--transparent" colspan="5"> </td>
-            <td data-label="Your funds total" class="govuk-table__cell govuk-table__cell--numeric app-table__cell--total">@Model.Data.Amount.ToString("C2", culture)</td>
-        </tr>
+    <tr class="govuk-table__row">
+        <td class="govuk-table__cell app-table__cell--transparent" colspan="@colSpan"> </td>
+        <td data-label="Your funds total" class="govuk-table__cell govuk-table__cell--numeric app-table__cell--total">@Model.Data.Amount.ToString("C2", culture)</td>
+    </tr>
     </tbody>
 </table>
 
@@ -89,17 +96,11 @@
     <div class="column-two-thirds">
         @await Html.PartialAsync("_WhatIsEnglishPercentage")
         <div class="govuk-inset-text">
-            <p><a href="https://www.gov.uk/government/organisations/hm-revenue-customs/contact/employer-enquiries" target="_blank" rel="noopener" class="govuk-link">Contact HMRC</a> if the levied amount isn't what you expected. </p>
+            <p><a href="https://www.gov.uk/government/organisations/hm-revenue-customs/contact/employer-enquiries" target="_blank" rel="noopener" class="govuk-link">Contact HMRC</a> if the levy amount isn't what you expected. </p>
         </div>
     </div>
 </div>
 
 @section breadcrumb {
-    <div class="govuk-breadcrumbs">
-        <ol class="govuk-breadcrumbs__list">
-            <li class="govuk-breadcrumbs__list-item"><a href="@UrlHelpers.EmployerFinanceAction($"teams")" class="govuk-breadcrumbs__link">Home</a></li>
-            <li class="govuk-breadcrumbs__list-item"><a asp-route="@RouteNames.TransactionsView" asp-route-hashedAccountId="@Model.Data.HashedAccountId" asp-route-year="@Model.Data.TransactionDate.Year" asp-route-month="@Model.Data.TransactionDate.Month" class="govuk-breadcrumbs__link">Your transactions</a></li>
-            <li class="govuk-breadcrumbs__list-item">@paymentType details</li>
-        </ol>
-    </div>
+    <a asp-route="@RouteNames.TransactionsView" asp-route-hashedAccountId="@Model.Data.HashedAccountId" asp-route-year="@Model.Data.TransactionDate.Year" asp-route-month="@Model.Data.TransactionDate.Month" class="govuk-back-link">Back to transactions</a>
 }

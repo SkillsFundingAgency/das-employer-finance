@@ -1,9 +1,11 @@
-﻿using SFA.DAS.EAS.Account.Api.Client;
+﻿using SFA.DAS.Common.Domain.Types;
+using SFA.DAS.EAS.Account.Api.Client;
 using SFA.DAS.EmployerFinance.Configuration;
 using SFA.DAS.EmployerFinance.Interfaces;
 using SFA.DAS.EmployerFinance.Models.Payments;
 using SFA.DAS.EmployerFinance.Models.Transaction;
 using SFA.DAS.EmployerFinance.Queries.FindAccountProviderPayments;
+using SFA.DAS.EmployerFinance.Services.Contracts;
 using SFA.DAS.EmployerFinance.Web.Orchestrators;
 using SFA.DAS.Encoding;
 using SFA.DAS.GovUK.Auth.Employer;
@@ -39,7 +41,12 @@ public class WhenGettingProviderPaymentSummary
             _accountApiMock.Object,
             _mediatorMock.Object,
             _currentTimeMock.Object,
-            Mock.Of<ILogger<EmployerAccountTransactionsOrchestrator>>(), Mock.Of<IEncodingService>(),Mock.Of<IAuthenticationOrchestrator>(),Mock.Of<IGovAuthEmployerAccountService>(), Mock.Of<EmployerFinanceWebConfiguration>());
+            Mock.Of<ILogger<EmployerAccountTransactionsOrchestrator>>(),
+            Mock.Of<IEncodingService>(),
+            Mock.Of<IAuthenticationOrchestrator>(),
+            Mock.Of<IGovAuthEmployerAccountService>(),
+            Mock.Of<IOuterApiService>(), 
+            Mock.Of<EmployerFinanceWebConfiguration>());
     }
 
     [Test]
@@ -83,7 +90,7 @@ public class WhenGettingProviderPaymentSummary
         var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
 
         // Assert
-        response.Data.ShowNonCoInvesmentPaymentsTotal.Should().BeFalse();
+        response.Data.ShowNonCoInvestmentPaymentsTotal.Should().BeFalse();
     }
 
     [Test]
@@ -111,7 +118,7 @@ public class WhenGettingProviderPaymentSummary
         var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
 
         // Assert
-        response.Data.ShowNonCoInvesmentPaymentsTotal.Should().BeTrue();
+        response.Data.ShowNonCoInvestmentPaymentsTotal.Should().BeTrue();
     }
 
     [Test]
@@ -134,7 +141,7 @@ public class WhenGettingProviderPaymentSummary
         var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
 
         // Assert
-        response.Data.ShowNonCoInvesmentPaymentsTotal.Should().BeTrue();
+        response.Data.ShowNonCoInvestmentPaymentsTotal.Should().BeTrue();
     }
 
     private IEnumerable<PaymentTransactionLine> CreateCoursePayments(
@@ -142,7 +149,8 @@ public class WhenGettingProviderPaymentSummary
         int noOfPaymentsForCourse,
         decimal lineAmount = 100,
         decimal sfaCoInvestment = 100,
-        decimal employerCoInvestment = 100)
+        decimal employerCoInvestment = 100,
+        LearningType learningType = LearningType.Apprenticeship)
     {
         var payments = new List<PaymentTransactionLine>();
 
@@ -158,10 +166,63 @@ public class WhenGettingProviderPaymentSummary
                 .With(ptl => ptl.LineAmount, lineAmount)
                 .With(ptl => ptl.SfaCoInvestmentAmount, sfaCoInvestment)
                 .With(ptl => ptl.EmployerCoInvestmentAmount, employerCoInvestment)
+                .With(ptl => ptl.LearningType, learningType)
                 .CreateMany(noOfPaymentsForCourse));
         }
 
         return payments;
+    }
+
+    [Test]
+    public async Task ThenCourseTotalsShouldReflectOnlyCoursePayments()
+    {
+        // Arrange - 2 courses, each with lineAmount=100, sfa=50, employer=25
+        var coursePayments = CreateCoursePayments(2, 1, lineAmount: 100, sfaCoInvestment: 50, employerCoInvestment: 25, learningType: LearningType.Apprenticeship);
+        SetupGetCoursePaymentsResponse(coursePayments);
+
+        // Act
+        var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
+
+        // Assert
+        response.Data.LevyPaymentsTotalCourses.Should().Be(200m);
+        response.Data.SFACoInvestmentsTotalCourses.Should().Be(100m);
+        response.Data.EmployerCoInvestmentsTotalCourses.Should().Be(50m);
+        response.Data.PaymentsTotalCourses.Should().Be(350m);
+    }
+
+    [Test]
+    public async Task ThenUnitTotalsShouldReflectOnlyUnitPayments()
+    {
+        // Arrange - 2 unit payments, each with lineAmount=200, sfa=75, employer=50
+        var unitPayments = CreateCoursePayments(2, 1, lineAmount: 200, sfaCoInvestment: 75, employerCoInvestment: 50, learningType: LearningType.ApprenticeshipUnit);
+        SetupGetCoursePaymentsResponse(unitPayments);
+
+        // Act
+        var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
+
+        // Assert
+        response.Data.LevyPaymentsTotalApprenticeshipUnits.Should().Be(400m);
+        response.Data.SFACoInvestmentsTotalApprenticeshipUnits.Should().Be(150m);
+        response.Data.EmployerCoInvestmentsTotalApprenticeshipUnits.Should().Be(100m);
+        response.Data.PaymentsTotalApprenticeshipUnits.Should().Be(650m);
+    }
+
+    [Test]
+    public async Task ThenCombinedTotalsShouldBeSumOfCourseAndUnitTotals()
+    {
+        // Arrange - mix of course and unit payments
+        var payments = CreateCoursePayments(2, 1, lineAmount: 100, sfaCoInvestment: 50, employerCoInvestment: 25, learningType: LearningType.Apprenticeship)
+            .Concat(CreateCoursePayments(1, 1, lineAmount: 200, sfaCoInvestment: 75, employerCoInvestment: 50, learningType: LearningType.ApprenticeshipUnit));
+        SetupGetCoursePaymentsResponse(payments);
+
+        // Act
+        var response = await _sut.GetProviderPaymentSummary("abc123", 888888, new DateTime(2019, 9, 1), new DateTime(2019, 9, 30));
+
+        // Assert
+        response.Data.LevyPaymentsTotal.Should().Be(response.Data.LevyPaymentsTotalCourses + response.Data.LevyPaymentsTotalApprenticeshipUnits);
+        response.Data.SFACoInvestmentsTotal.Should().Be(response.Data.SFACoInvestmentsTotalCourses + response.Data.SFACoInvestmentsTotalApprenticeshipUnits);
+        response.Data.EmployerCoInvestmentsTotal.Should().Be(response.Data.EmployerCoInvestmentsTotalCourses + response.Data.EmployerCoInvestmentsTotalApprenticeshipUnits);
+        response.Data.PaymentsTotal.Should().Be(response.Data.PaymentsTotalCourses + response.Data.PaymentsTotalApprenticeshipUnits);
     }
 
     private void SetupGetCoursePaymentsResponse()

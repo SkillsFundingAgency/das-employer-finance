@@ -27,6 +27,7 @@ public class TransactionEntity
     public int? CourseLevel { get; set; }
     public string PathwayName { get; set; }
     public int? PathwayCode { get; set; }
+    public string? LearningType { get; set; }
     public DateTime? CourseStartDate { get; set; }
     public string ApprenticeName { get; set; }
     public long ApprenticeULN { get; set; }
@@ -40,4 +41,5 @@ public class TransactionEntity
     public long ReceiverAccountId { get; set; }
     public string ReceiverAccountName { get; set; }
 
+    public long? CohortId { get; set; }
 }

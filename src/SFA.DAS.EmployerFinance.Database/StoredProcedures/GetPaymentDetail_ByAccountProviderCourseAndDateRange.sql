@@ -19,13 +19,15 @@ FROM (
 		SUM(CASE WHEN p.FundingSource IN (1, 5) THEN -p.Amount ELSE 0 END) as LineAmount,
 		MAX(meta.ApprenticeshipCourseName) as CourseName,
 		MAX(meta.ApprenticeshipCourseLevel)	as CourseLevel,
+		MAX(meta.LearningType) as LearningType,
 		MAX(meta.PathwayName) as PathwayName,
 		MAX(meta.ApprenticeshipCourseStartDate) as CourseStartDate,
 		MAX(meta.ApprenticeName) as ApprenticeName,
 		p.Uln AS ApprenticeULN,
 		MAX(meta.ApprenticeNINumber) as ApprenticeNINumber,
 		SUM(CASE WHEN p.FundingSource = 2 THEN -p.Amount ELSE 0 END) as SfaCoInvestmentAmount,
-		SUM(CASE WHEN p.FundingSource = 3 THEN -p.Amount ELSE 0 END) as EmployerCoInvestmentAmount
+		SUM(CASE WHEN p.FundingSource = 3 THEN -p.Amount ELSE 0 END) as EmployerCoInvestmentAmount,
+		MAX(meta.CohortId) as CohortId
 	FROM [employer_financial].[TransactionLine] t
 		JOIN [employer_financial].[Payment] p
 			ON t.AccountId = p.AccountId AND t.PeriodEnd = p.PeriodEnd AND t.Ukprn = p.Ukprn

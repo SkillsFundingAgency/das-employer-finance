@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 using SFA.DAS.EmployerFinance.Models.Levy;
 using SFA.DAS.EmployerFinance.Models.Payments;
 using SFA.DAS.EmployerFinance.Models.Transaction;
@@ -9,29 +10,17 @@ using SFA.DAS.Encoding;
 
 namespace SFA.DAS.EmployerFinance.Queries.GetEmployerAccountTransactions;
 
-public class GetEmployerAccountTransactionsHandler :
-    IRequestHandler<GetEmployerAccountTransactionsQuery, GetEmployerAccountTransactionsResponse>
+public class GetEmployerAccountTransactionsHandler(
+    IDasLevyService dasLevyService,
+    IValidator<GetEmployerAccountTransactionsQuery> validator,
+    ILogger<GetEmployerAccountTransactionsHandler> logger,
+    IEncodingService encodingService)
+    :
+        IRequestHandler<GetEmployerAccountTransactionsQuery, GetEmployerAccountTransactionsResponse>
 {
-    private readonly IDasLevyService _dasLevyService;
-    private readonly IValidator<GetEmployerAccountTransactionsQuery> _validator;
-    private readonly IEncodingService _encodingService;
-    private readonly ILogger<GetEmployerAccountTransactionsHandler> _logger;
-
-    public GetEmployerAccountTransactionsHandler(
-        IDasLevyService dasLevyService,
-        IValidator<GetEmployerAccountTransactionsQuery> validator,
-        ILogger<GetEmployerAccountTransactionsHandler> logger,
-        IEncodingService encodingService)
-    {
-        _dasLevyService = dasLevyService;
-        _validator = validator;
-        _logger = logger;
-        _encodingService = encodingService;
-    }
-
     public async Task<GetEmployerAccountTransactionsResponse> Handle(GetEmployerAccountTransactionsQuery message, CancellationToken cancellationToken)
     {
-        var result = await _validator.ValidateAsync(message);
+        var result = await validator.ValidateAsync(message);
 
         if (!result.IsValid())
         {
@@ -43,11 +32,11 @@ public class GetEmployerAccountTransactionsHandler :
             throw new UnauthorizedAccessException();
         }
 
-        var accountId = _encodingService.Decode(message.HashedAccountId, EncodingType.AccountId);
-        var transactions = await _dasLevyService.GetAccountTransactionsByDateRange(accountId, message.FromDate, message.ToDate);
-        var balance = await _dasLevyService.GetAccountBalance(accountId);
+        var accountId = encodingService.Decode(message.HashedAccountId, EncodingType.AccountId);
+        var transactions = await dasLevyService.GetAccountTransactionsByDateRange(accountId, message.FromDate, message.ToDate);
+        var balance = await dasLevyService.GetAccountBalance(accountId);
 
-        var hasPreviousTransactions = await _dasLevyService.GetPreviousAccountTransaction(accountId, message.FromDate) > 0;
+        var hasPreviousTransactions = await dasLevyService.GetPreviousAccountTransaction(accountId, message.FromDate) > 0;
 
         foreach (var transaction in transactions)
         {
@@ -68,35 +57,57 @@ public class GetEmployerAccountTransactionsHandler :
 
     private async Task GenerateTransactionDescription(TransactionLine transaction)
     {
-        if (transaction.GetType() == typeof(LevyDeclarationTransactionLine))
+        switch (transaction)
         {
-            transaction.Description = transaction.Amount >= 0 ? "Levy" : "Levy adjustment";
-        }
-        else if (transaction.GetType() == typeof(PaymentTransactionLine))
-        {
-            var paymentTransaction = (PaymentTransactionLine)transaction;
+            case LevyDeclarationTransactionLine levyTransaction:
+                transaction.Description = levyTransaction.Amount >= 0 ? "Levy declared this month" : "Levy adjustment";
+                break;
 
-            transaction.Description = await GetPaymentTransactionDescription(paymentTransaction);
-        }
-        else if (transaction.GetType() == typeof(ExpiredFundTransactionLine))
-        {
-            transaction.Description = "Expired levy";
-        }
-        else if (transaction.GetType() == typeof(TransferTransactionLine))
-        {
-            var transferTransaction = (TransferTransactionLine)transaction;
+            case PaymentTransactionLine paymentTransaction:
+                transaction.Description = await GetPaymentTransactionDescription(paymentTransaction);
+                transaction.TransferSourceDescription = await GetTransferSourceDescription(paymentTransaction);
+                break;
 
-            if (transferTransaction.TransactionAccountIsTransferSender)
-            {
-                transaction.Description = $"Transfer sent to {transferTransaction.ReceiverAccountName}";
-            }
-            else
-            {
-                transaction.Description = $"Transfer received from {transferTransaction.SenderAccountName}";
-            }
+            case ExpiredFundTransactionLine:
+                transaction.Description = "Expired levy this month";
+                break;
+
+            case TransferTransactionLine transferTransaction:
+                transaction.Description = transferTransaction.TransactionAccountIsTransferSender 
+                    ? $"Transfer sent to {transferTransaction.ReceiverAccountName}" 
+                    : $"Transfer received from {transferTransaction.SenderAccountName}";
+                break;
         }
     }
 
+    private readonly Dictionary<string, Dictionary<long, TransferSenderInfo>> _transferSenderCache = new();
+
+    private async Task<string?> GetTransferSourceDescription(PaymentTransactionLine transaction)
+    {
+        try
+        {
+            Dictionary<long, TransferSenderInfo> sendersByUkprn = null;
+            if (transaction.PeriodEnd != null && !_transferSenderCache.TryGetValue(transaction.PeriodEnd, out sendersByUkprn))
+            {
+                sendersByUkprn = await dasLevyService.GetTransferSenderAccountNames(transaction.AccountId, transaction.PeriodEnd);
+                _transferSenderCache[transaction.PeriodEnd] = sendersByUkprn;
+            }
+
+            if (sendersByUkprn != null && sendersByUkprn.TryGetValue(transaction.UkPrn, out var transferSender))
+            {
+                return transferSender.IsPartialTransfer
+                    ? $"Includes transfer from {transferSender.SenderAccountName}"
+                    : $"Paid using transfer from {transferSender.SenderAccountName}";
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogInformation("Unable to set transfer source description:{TransactionUkPrn} - {ExMessage}", transaction.UkPrn, ex.Message);
+        }
+        
+        return null;
+    }
+    
     private async Task<string> GetPaymentTransactionDescription(PaymentTransactionLine transaction)
     {
         var transactionPrefix = transaction.IsCoInvested ? "Co-investment - " : string.Empty;
@@ -104,13 +115,14 @@ public class GetEmployerAccountTransactionsHandler :
         try
         {
             var ukprn = Convert.ToInt32(transaction.UkPrn);
-            var providerName = await _dasLevyService.GetProviderName(ukprn, transaction.AccountId, transaction.PeriodEnd);
+            var providerName = await dasLevyService.GetProviderName(ukprn, transaction.AccountId, transaction.PeriodEnd);
+
             if (providerName != null)
                 return $"{transactionPrefix}{providerName}";
         }
         catch (Exception ex)
         {
-            _logger.LogInformation($"Provider not found for UkPrn:{transaction.UkPrn} - {ex.Message}");
+            logger.LogInformation("Provider not found for UkPrn:{TransactionUkPrn} - {ExMessage}", transaction.UkPrn, ex.Message);
         }
 
         return $"{transactionPrefix}Training provider - name not recognised";
@@ -147,10 +159,10 @@ public class GetEmployerAccountTransactionsHandler :
         foreach (var transaction in transferTransactions)
         {
             transaction.ReceiverAccountPublicHashedId =
-                _encodingService.Encode(transaction.ReceiverAccountId, EncodingType.PublicAccountId);
+                encodingService.Encode(transaction.ReceiverAccountId, EncodingType.PublicAccountId);
 
             transaction.SenderAccountPublicHashedId =
-                _encodingService.Encode(transaction.SenderAccountId, EncodingType.PublicAccountId);
+                encodingService.Encode(transaction.SenderAccountId, EncodingType.PublicAccountId);
         }
     }
 }

@@ -1,16 +1,19 @@
-﻿using SFA.DAS.EAS.Account.Api.Client;
-using SFA.DAS.EAS.Account.Api.Types;
+using SFA.DAS.Common.Domain.Types;
+using SFA.DAS.EAS.Account.Api.Client;
 using SFA.DAS.EmployerFinance.Configuration;
+using SFA.DAS.EmployerFinance.Infrastructure.OuterApiResponses.Levy;
 using SFA.DAS.EmployerFinance.Interfaces;
 using SFA.DAS.EmployerFinance.Models;
 using SFA.DAS.EmployerFinance.Models.Levy;
 using SFA.DAS.EmployerFinance.Models.Transaction;
 using SFA.DAS.EmployerFinance.Queries.FindAccountCoursePayments;
 using SFA.DAS.EmployerFinance.Queries.FindAccountProviderPayments;
+using SFA.DAS.EmployerFinance.Queries.FindEmployerAccountExpiredFunds;
 using SFA.DAS.EmployerFinance.Queries.FindEmployerAccountLevyDeclarationTransactions;
 using SFA.DAS.EmployerFinance.Queries.GetAccountFinanceOverview;
 using SFA.DAS.EmployerFinance.Queries.GetEmployerAccountTransactions;
 using SFA.DAS.EmployerFinance.Queries.GetPayeSchemeByRef;
+using SFA.DAS.EmployerFinance.Services.Contracts;
 using SFA.DAS.EmployerFinance.Web.ViewModels;
 using SFA.DAS.Encoding;
 using SFA.DAS.GovUK.Auth.Employer;
@@ -29,9 +32,12 @@ public class EmployerAccountTransactionsOrchestrator(
     IEncodingService encodingService,
     IAuthenticationOrchestrator authenticationOrchestrator,
     IGovAuthEmployerAccountService accountService,
+    IOuterApiService outerApiService,
     EmployerFinanceWebConfiguration configuration)
     : IEmployerAccountTransactionsOrchestrator
 {
+    private const short Months = 6;
+
     public virtual async Task<OrchestratorResponse<FinanceDashboardViewModel>> Index(string hashedAccountId, ClaimsIdentity userClaims)
     {
         //TODO this storing of user details should be removed from this applications database
@@ -47,7 +53,7 @@ public class EmployerAccountTransactionsOrchestrator(
         
         var accountId = encodingService.Decode(hashedAccountId,EncodingType.AccountId);
         var accountDetailViewModel = await accountApiClient.GetAccount(accountId);
-        
+
         logger.LogInformation("After GetAccount call");
 
         var fromDate = new DateTime(currentTime.Now.Year, currentTime.Now.Month, 1).AddMonths(-1);
@@ -76,11 +82,93 @@ public class EmployerAccountTransactionsOrchestrator(
                 ShowLevyTransparency = configuration.ShowLevyTransparency,
                 LastMonthLevyDeclaration = getAccountFinanceOverview.LastMonthLevyDeclaration,
                 LastMonthPayments =  getAccountFinanceOverview.LastMonthPayments,
-                DateUsed = fromDate.ToString("MMMM yyyy")
+                DateUsed = fromDate.ToString("MMMM yyyy"),
+                ShowTopUpChange = currentTime.Now >= new DateTime(2026,08,01)
             }
         };
 
          return viewModel;
+    }
+
+    public virtual async Task<OrchestratorResponse<FinanceDashboardV2ViewModel>> GetFinanceDashboardV2(string hashedAccountId, bool refreshCache = false, CancellationToken cancellationToken = default)
+    {
+        var accountId = encodingService.Decode(hashedAccountId, EncodingType.AccountId);
+
+        var accountDetail = await accountApiClient.GetAccount(accountId);
+        Enum.TryParse<ApprenticeshipEmployerType>(accountDetail.ApprenticeshipEmployerType, ignoreCase: true, out var employerType);
+        var isLevyEmployer = employerType == ApprenticeshipEmployerType.Levy;
+
+        var projections = isLevyEmployer
+            ? await outerApiService.GetLevyProjections(accountId, months: Months, cancellationToken: cancellationToken)
+            : new GetLevyProjectionsByAccountIdResponse
+                { Projections = [], Summary = new GetLevySummaryByAccountIdResponse()};
+
+        var summary = projections.Summary ?? new GetLevySummaryByAccountIdResponse();
+
+        return new OrchestratorResponse<FinanceDashboardV2ViewModel>
+        {
+            Data = new FinanceDashboardV2ViewModel
+            {
+                IsLevyEmployer = isLevyEmployer,
+                HashedAccountId = hashedAccountId,
+                CurrentLevyFunds = summary.CurrentLevyFunds,
+                TotalLevyDeclaredLast12Months = summary.TotalLevyDeclaredLast12Months,
+                TotalLevySpentLast12Months = summary.TotalLevySpentLast12Months,
+                TotalLevyExpiredLast12Months = summary.TotalLevyExpiredLast12Months,
+                TotalCommittedLearnerCosts = summary.TotalCommittedLearnerCosts * -1,
+                TotalCommittedTransfersCosts = summary.TotalCommittedTransfersCosts * -1,
+                Estimates = MapEstimates(projections, hashedAccountId)
+            }
+        };
+    }
+
+    public virtual async Task<FinanceDashboardV2ViewModel> GetProjectionIfUpdated(string hashedAccountId, long lastUpdatedTicks, CancellationToken cancellationToken = default)
+    {
+        var accountId = encodingService.Decode(hashedAccountId, EncodingType.AccountId);
+
+        var status = await outerApiService.GetLevyProjectionsStatus(accountId, cancellationToken);
+
+        if (status.LastSuccessfulImportDate.Ticks <= lastUpdatedTicks)
+        {
+            return null;
+        }
+
+        var projections = await outerApiService.GetLevyProjections(accountId, months: Months, triggerRefresh: false, cancellationToken: cancellationToken);
+        var summary = projections.Summary ?? new GetLevySummaryByAccountIdResponse();
+
+        return new FinanceDashboardV2ViewModel
+        {
+            HashedAccountId = hashedAccountId,
+            TotalCommittedLearnerCosts = summary.TotalCommittedLearnerCosts * -1,
+            TotalCommittedTransfersCosts = summary.TotalCommittedTransfersCosts * -1,
+            Estimates = MapEstimates(projections, hashedAccountId)
+        };
+    }
+
+    private static EstimatesViewModel MapEstimates(GetLevyProjectionsByAccountIdResponse projections, string hashedAccountId)
+    {
+        var monthEstimates = new List<MonthEstimateViewModel>(projections.Projections.Count);
+        
+        monthEstimates.AddRange(projections.Projections.Select(x => new MonthEstimateViewModel
+        {
+            Period = $"{new DateOnly(x.Year, x.Month, 1):MMMM} {x.Year}",
+            LevyIn = Math.Ceiling(x.LevyInSummary.Total),
+            CommittedLearnerCosts = Math.Ceiling(x.LevyOutSummary.CommittedLearnerCost) * -1,
+            CommittedTransferCosts = Math.Ceiling(x.LevyOutSummary.CommittedTransferOut + x.LevyOutSummary.CommittedTransferOutFinalPaymentCost) * -1,
+            CommittedLearnerFinalPaymentCost = Math.Ceiling(x.LevyOutSummary.CommittedLearnerFinalPaymentCost) * -1,
+            ExpiredLevy = Math.Ceiling(x.LevyOutSummary.ExpiredLevy) * -1,
+            ClosingLevyBalance = Math.Ceiling(x.ClosingBalance),
+            CoInvestmentCosts = x.CoInvestmentCosts.HasValue ? Math.Ceiling(x.CoInvestmentCosts.Value) : null,
+            DfeCoInvestmentCost = Math.Ceiling(x.DfeCoInvestmentCost)
+        }));
+
+        return new EstimatesViewModel
+        {
+            HashedAccountId = hashedAccountId,
+            LastUpdatedUtc = projections.LastRefreshDateTime,
+            MonthEstimates = monthEstimates,
+            DateEstimateEntersCoinvestment = projections.DateEstimateEntersCoinvestment
+        };
     }
 
     public async Task<OrchestratorResponse<PaymentTransactionViewModel>> FindAccountPaymentTransactions(
@@ -105,7 +193,8 @@ public class EmployerAccountTransactionsOrchestrator(
                 };
             }
                 
-            var courseGroups = data.Transactions.GroupBy(x => new { x.CourseName, x.CourseLevel, x.CourseStartDate });
+            var courseGroups = data.Transactions
+                .Where(c=>c.LearningType is not LearningType.ApprenticeshipUnit).GroupBy(x => new { x.CourseName, x.CourseLevel, x.CourseStartDate });
 
             var coursePaymentGroups = courseGroups.Select(x => new ApprenticeshipPaymentGroup
             {
@@ -114,7 +203,17 @@ public class EmployerAccountTransactionsOrchestrator(
                 CourseStartDate = x.Key.CourseStartDate,
                 Payments = x.ToList()
             }).ToList();
+            
+            var apprenticeshipUnitGroups = data.Transactions
+                .Where(c=>c.LearningType is LearningType.ApprenticeshipUnit).GroupBy(x => new { x.CourseName, x.CourseLevel, x.CourseStartDate });
 
+            var apprenticeshipUnitPaymentGroups = apprenticeshipUnitGroups.Select(x => new ApprenticeshipPaymentGroup
+            {
+                ApprenticeCourseName = x.Key.CourseName,
+                CourseLevel = x.Key.CourseLevel,
+                CourseStartDate = x.Key.CourseStartDate,
+                Payments = x.ToList()
+            }).ToList();
 
             return new OrchestratorResponse<PaymentTransactionViewModel>
             {
@@ -126,7 +225,9 @@ public class EmployerAccountTransactionsOrchestrator(
                     TransactionDate = data.TransactionDate,
                     Amount = data.Total,
                     SubTransactions = data.Transactions,
-                    CoursePaymentGroups = coursePaymentGroups
+                    CoursePaymentGroups = coursePaymentGroups,
+                    ApprenticeshipUnitPaymentGroups = apprenticeshipUnitPaymentGroups,
+                    ShouldShowTopUp = false
                 }
             };
         }
@@ -154,7 +255,7 @@ public class EmployerAccountTransactionsOrchestrator(
         try
         {
             var accountTask = accountApiClient.GetAccount(hashedAccountId);
-                
+
             var getProviderPaymentsTask = mediator.Send(new FindAccountProviderPaymentsQuery
             {
                 HashedAccountId = hashedAccountId,
@@ -176,9 +277,29 @@ public class EmployerAccountTransactionsOrchestrator(
                 
             var providerPaymentsResponse = getProviderPaymentsTask.Result;
 
-            var courseGroups = providerPaymentsResponse.Transactions.GroupBy(x => new { x.CourseName, x.CourseLevel, x.PathwayName, x.CourseStartDate });
+            var courseGroups = providerPaymentsResponse.Transactions.Where(c=>c.LearningType is not LearningType.ApprenticeshipUnit)
+                .GroupBy(x => new { x.CourseName, x.CourseLevel, x.PathwayName, x.CourseStartDate });
 
             var coursePaymentSummaries = courseGroups.Select(x =>
+            {
+                var levyPayments = x.Where(p => p.TransactionType == TransactionItemType.Payment).ToList();
+
+                return new CoursePaymentSummaryViewModel
+                {
+                    CourseName = x.Key.CourseName,
+                    CourseLevel = x.Key.CourseLevel,
+                    PathwayName = x.Key.PathwayName,
+                    PathwayCode = levyPayments.Max(p => p.PathwayCode),
+                    CourseStartDate = x.Key.CourseStartDate,
+                    LevyPaymentAmount = levyPayments.Sum(p => p.LineAmount),
+                    EmployerCoInvestmentAmount = levyPayments.Sum(p => p.EmployerCoInvestmentAmount),
+                    SFACoInvestmentAmount = levyPayments.Sum(p => p.SfaCoInvestmentAmount)
+                };
+            }).ToList();
+            
+            var apprenticeshipUnitGroups = providerPaymentsResponse.Transactions.Where(c=>c.LearningType is LearningType.ApprenticeshipUnit).GroupBy(x => new { x.CourseName, x.CourseLevel, x.PathwayName, x.CourseStartDate });
+
+            var apprenticeshipUnitGroupSummaries = apprenticeshipUnitGroups.Select(x =>
             {
                 var levyPayments = x.Where(p => p.TransactionType == TransactionItemType.Payment).ToList();
 
@@ -206,14 +327,12 @@ public class EmployerAccountTransactionsOrchestrator(
                     HashedAccountId = hashedAccountId,
                     UkPrn = ukprn,
                     ProviderName = providerPaymentsResponse.ProviderName,
+                    SenderAccountName = providerPaymentsResponse.SenderAccountName,
                     PaymentDate = providerPaymentsResponse.DateCreated,
                     FromDate = fromDate,
                     ToDate = toDate,
                     CoursePayments = coursePaymentSummaries,
-                    LevyPaymentsTotal = coursePaymentSummaries.Sum(p => p.LevyPaymentAmount),
-                    SFACoInvestmentsTotal = coursePaymentSummaries.Sum(p => p.SFACoInvestmentAmount),
-                    EmployerCoInvestmentsTotal = coursePaymentSummaries.Sum(p => p.EmployerCoInvestmentAmount),
-                    PaymentsTotal = coursePaymentSummaries.Sum(p => p.TotalAmount)
+                    ApprenticeshipUnitGroupSummaries = apprenticeshipUnitGroupSummaries
                 }
             };
         }
@@ -289,13 +408,18 @@ public class EmployerAccountTransactionsOrchestrator(
                     ProviderName = accountCoursePaymentsResponse.ProviderName,
                     CourseName = accountCoursePaymentsResponse.CourseName,
                     CourseLevel = accountCoursePaymentsResponse.CourseLevel,
+                    LearningType = accountCoursePaymentsResponse.LearningType ?? LearningType.Apprenticeship,
                     PathwayName = accountCoursePaymentsResponse.PathwayName,
                     PaymentDate = accountCoursePaymentsResponse.DateCreated,
                     LevyPaymentsTotal = apprenticePayments.Sum(p => p.LevyPaymentAmount),
                     SFACoInvestmentTotal = apprenticePayments.Sum(p => p.SFACoInvestmentAmount),
                     EmployerCoInvestmentTotal = apprenticePayments.Sum(p => p.EmployerCoInvestmentAmount),
                     ApprenticePayments = apprenticePayments,
-                    HashedAccountId = hashedAccountId
+                    HashedAccountId = hashedAccountId,
+                    FromDate = fromDate,
+                    ToDate = toDate,
+                    Ukprn = ukprn,
+                    CohortReference = accountCoursePaymentsResponse.CohortReference
                 }
             };
         }
@@ -330,10 +454,10 @@ public class EmployerAccountTransactionsOrchestrator(
             };
         }
 
-        year = year == default ? DateTime.Now.Year : year;
-        month = month == default ? DateTime.Now.Month : month;
+        year = year == 0 ? DateTime.Now.Year : year;
+        month = month == 0 ? DateTime.Now.Month : month;
 
-        var aggregratedTransactions = await
+        var aggregatedTransactions = await
                 mediator.Send(new GetEmployerAccountTransactionsQuery
                 {
                     FromDate = new DateTime(year, month, 1),
@@ -341,7 +465,7 @@ public class EmployerAccountTransactionsOrchestrator(
                     HashedAccountId = hashedId
                 });
 
-        var viewModel = BuildTransactionViewModel(aggregratedTransactions.Data);
+        var viewModel = BuildTransactionViewModel(aggregatedTransactions.Data);
 
         return new OrchestratorResponse<TransactionViewResultViewModel>
         {
@@ -349,9 +473,9 @@ public class EmployerAccountTransactionsOrchestrator(
             {
                 Account = employerAccountResult,
                 Model = viewModel,
-                Month = aggregratedTransactions.Month,
-                Year = aggregratedTransactions.Year,
-                AccountHasPreviousTransactions = aggregratedTransactions.AccountHasPreviousTransactions
+                Month = aggregatedTransactions.Month,
+                Year = aggregatedTransactions.Year,
+                AccountHasPreviousTransactions = aggregatedTransactions.AccountHasPreviousTransactions
             }
         };
     }
@@ -370,35 +494,6 @@ public class EmployerAccountTransactionsOrchestrator(
 
         SetTransactionLines(viewModel, aggregationData);
         return viewModel;
-    }
-
-    private static void SetTransactionLines(TransactionViewModel viewModel, AggregationData aggregatedTransactionData)
-    {
-        var aggregatedLevyTransactions = aggregatedTransactionData.TransactionLines
-            .Where(t => t.TransactionType == TransactionItemType.Declaration)
-            .GroupBy(t => t.DateCreated.Date)
-            .Select(grp =>
-            {
-                var firstLevyTransactionInDay = grp.First();
-                return new TransactionLine
-                {
-                    AccountId = firstLevyTransactionInDay.AccountId,
-                    DateCreated = firstLevyTransactionInDay.DateCreated,
-                    Amount = grp.Sum(ltl => ltl.Amount),
-                    TransactionType = TransactionItemType.Declaration,
-                    Description = firstLevyTransactionInDay.Description,
-                    PayrollDate = firstLevyTransactionInDay.PayrollDate,
-                    PayrollMonth = firstLevyTransactionInDay.PayrollMonth,
-                    PayrollYear = firstLevyTransactionInDay.PayrollYear
-                };
-            });
-
-        var newTransactionLines = aggregatedTransactionData.TransactionLines
-            .Where(t => t.TransactionType != TransactionItemType.Declaration)
-            .Union(aggregatedLevyTransactions)
-            .ToArray();
-
-        viewModel.Data.TransactionLines = newTransactionLines;
     }
 
     public async Task<OrchestratorResponse<TransactionLineViewModel<LevyDeclarationTransactionLine>>> FindAccountLevyDeclarationTransactions(string hashedId, DateTime fromDate, DateTime toDate)
@@ -436,8 +531,83 @@ public class EmployerAccountTransactionsOrchestrator(
                 HashedAccountId = hashedId,
                 Amount = data.Total,
                 SubTransactions = data.Transactions,
-                TransactionDate = data.Transactions.First().DateCreated
+                TransactionDate = data.Transactions.First().DateCreated,
+                ShouldShowTopUp = data.Transactions.Any(c=>c.TopUp > 0)
             }
         };
+    }
+
+    public async Task<OrchestratorResponse<ExpiredFundsTransactionDetailsViewModel>> FindAccountExpiredFunds(string hashedId,
+        DateTime fromDate, DateTime toDate)
+    {
+        var data = await mediator.Send(new FindEmployerAccountExpiredFundsQuery
+        {
+            FromDate = fromDate,
+            ToDate = toDate,
+            HashedAccountId = hashedId
+        });
+        
+        return new OrchestratorResponse<ExpiredFundsTransactionDetailsViewModel>
+        {
+            Status = HttpStatusCode.OK,
+            Data = new ExpiredFundsTransactionDetailsViewModel
+            {
+                TransactionDate = data.TransactionDate,
+                Total = data.Total,
+                TwelveMonthExpiryAmount = data.TwelveMonthExpiryAmount,
+                TwentyFourthMonthExpiryAmount = data.TwentyFourthMonthExpiryAmount,
+                HashedAccountId = hashedId
+            }
+        };
+    }
+
+    private static readonly HashSet<TransactionItemType> AggregatedTransactionTypes =
+    [
+        TransactionItemType.Declaration,
+        TransactionItemType.ExpiredFund,
+        TransactionItemType.ShortExpiredFund
+    ];
+
+    private static void SetTransactionLines(TransactionViewModel viewModel, AggregationData aggregatedTransactionData)
+    {
+        var aggregatedLevyTransactions = AggregateByDay(aggregatedTransactionData.TransactionLines,
+            t => t.TransactionType == TransactionItemType.Declaration,
+            TransactionItemType.Declaration);
+
+        var aggregatedExpiredTransactions = AggregateByDay(aggregatedTransactionData.TransactionLines,
+            t => t.TransactionType is 
+                TransactionItemType.ExpiredFund 
+                or TransactionItemType.ShortExpiredFund, TransactionItemType.ExpiredFund);
+
+        var newTransactionLines = aggregatedTransactionData.TransactionLines
+            .Where(t => !AggregatedTransactionTypes.Contains(t.TransactionType))
+            .Concat(aggregatedLevyTransactions)
+            .Concat(aggregatedExpiredTransactions)
+            .OrderByDescending(x => x.DateCreated)
+            .ToArray();
+
+        viewModel.Data.TransactionLines = newTransactionLines;
+    }
+
+    private static IEnumerable<TransactionLine> AggregateByDay(IEnumerable<TransactionLine> transactionLines, Func<TransactionLine, bool> predicate, TransactionItemType resultType)
+    {
+        return transactionLines
+            .Where(predicate)
+            .GroupBy(t => t.DateCreated.Date)
+            .Select(grp =>
+            {
+                var first = grp.First();
+                return new TransactionLine
+                {
+                    AccountId = first.AccountId,
+                    DateCreated = first.DateCreated,
+                    Amount = grp.Sum(x => x.Amount),
+                    TransactionType = resultType,
+                    Description = first.Description,
+                    PayrollDate = first.PayrollDate,
+                    PayrollMonth = first.PayrollMonth,
+                    PayrollYear = first.PayrollYear
+                };
+            });
     }
 }

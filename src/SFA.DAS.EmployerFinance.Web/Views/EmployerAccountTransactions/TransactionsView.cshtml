@@ -3,7 +3,10 @@
 @using SFA.DAS.EmployerFinance.Models.Transaction
 @using SFA.DAS.EmployerFinance.Models.Transfers
 @using SFA.DAS.Common.Domain.Types;
+@using SFA.DAS.EmployerFinance.Interfaces
 @model SFA.DAS.EmployerFinance.Web.Orchestrators.OrchestratorResponse<TransactionViewResultViewModel>
+
+@inject IUrlActionHelper UrlHelpers;
 
 @{
     var culture = new CultureInfo("en-GB");
@@ -16,25 +19,21 @@
     var previousMonthDate = displayingMonthDate.AddMonths(-1);
     var nextMonthDate = displayingMonthDate.AddMonths(1);
 }
-
-
         <h1 class="govuk-heading-xl">
             Your transactions
-            <span class="govuk-caption-xl">@displayingMonthDate.ToGdsFormatWithoutDay()</span>
+            <span class="govuk-caption-xl govuk-!-margin-top-3">@displayingMonthDate.ToGdsFormatWithoutDay()</span>
         </h1>
 
-        @if (Model.Data.IsLatestMonth && Model.Data.Account.ApprenticeshipEmployerType == ApprenticeshipEmployerType.Levy.ToString())
+        @if (Model.Data.IsLatestMonth && Model.Data.Account.ApprenticeshipEmployerType == nameof(ApprenticeshipEmployerType.Levy))
         {
             <div class="govuk-grid-row govuk-!-margin-bottom-8">
                 <div class="govuk-grid-column-one-third">
-                    <p class="app-finance-figure__title" id="lbl-current-funds">Current funds</p>
+                    <p class="app-finance-figure__title" id="lbl-current-funds">Current levy funds</p>
                     <div class="govuk-body govuk-!-font-size-24 app-finance-figure" aria-labelledby="lbl-current-funds">@Model.Data.Model.CurrentBalance.ToString("C0", culture)</div>
                 </div>
             </div>
     
         }
-
-
         @if (Model.Data.Model.Data.TransactionLines.All(c => c.TransactionType == TransactionItemType.Unknown))
         {
             <div class="govuk-inset-text">
@@ -85,76 +84,83 @@
                             </td>
                             <td class="govuk-table__cell">
                                 @aggregationLine.Description
+                                @if (!string.IsNullOrEmpty(aggregationLine.TransferSourceDescription))
+                                {
+                                    <div class="govuk-hint govuk-!-font-size-16 govuk-!-margin-top-1  govuk-!-margin-bottom-0">
+                                        @aggregationLine.TransferSourceDescription
+                                    </div>
+                                }
                             </td>
-
                             @{
                                 var transactionAmount = aggregationLine.Amount;
-
-                                if (aggregationLine.TransactionType == TransactionItemType.Payment)
+                                if (aggregationLine.TransactionType == TransactionItemType.Payment && aggregationLine is PaymentTransactionLine paymentTransactionLine)
                                 {
-                                    var paymentTransaction = aggregationLine as PaymentTransactionLine;
-
-                                    if (paymentTransaction != null)
-                                    {
-                                        transactionAmount += paymentTransaction.EmployerCoInvestmentAmount +
-                                                 paymentTransaction.SfaCoInvestmentAmount;
-                                    }
+                                    transactionAmount += paymentTransactionLine.EmployerCoInvestmentAmount +
+                                                         paymentTransactionLine.SfaCoInvestmentAmount;
                                 }
                             }
-
                             <td class="govuk-table__cell govuk-table__cell--numeric">
                                 <span class="das-no-wrap">
                                     @(transactionAmount.ToString("C2", culture))
                                 </span>
                             </td>
                             <td class="govuk-table__cell govuk-table__cell--numeric">
-
-                                @if (aggregationLine.TransactionType == TransactionItemType.Declaration ||
-                                     aggregationLine.TransactionType == TransactionItemType.TopUp)
+                                @switch (aggregationLine.TransactionType)
                                 {
-                                    <a class="govuk-link" title="View details for the transaction on @date" href="@Url.Action("LevyDeclarationDetail", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId, fromDate, toDate})">
-                                        Details <span class="govuk-visually-hidden"> for the transaction on @date</span>
-                                    </a>
-                                }
-                                else if (aggregationLine.TransactionType == TransactionItemType.Payment)
-                                {
-                                    var paymentTransaction = aggregationLine as PaymentTransactionLine;
+                                    case TransactionItemType.Declaration:
+                                    case TransactionItemType.TopUp:
+                                        <a class="govuk-link" title="View details for the transaction on @date" href="@Url.Action("LevyDeclarationDetail", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId, fromDate, toDate})">
+                                            View <span class="govuk-visually-hidden"> for the transaction on @date</span>
+                                        </a>
+                                        break;
+                                    case TransactionItemType.ExpiredFund:
+                                    {
+                                        if (transactionAmount != 0)
+                                        {
+                                            <a class="govuk-link" title="View details for the transaction on @date" href="@Url.Action("ExpiredFundsDetails", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId, fromDate, toDate})">
+                                                View <span class="govuk-visually-hidden"> for the transaction on @date</span>
+                                            </a>    
+                                        }
 
-                                    <a class="govuk-link" title="View details for the transaction on @date" href="@Url.Action("ProviderPaymentSummary", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId, ukPrn = paymentTransaction?.UkPrn, fromDate = fromDate, toDate = toDate })">
-                                        Details <span class="govuk-visually-hidden"> for the transaction on @date</span>
+                                        break;
+                                    }
+                                    case TransactionItemType.Payment:
+                                    {
+                                        var paymentTransaction = aggregationLine as PaymentTransactionLine;
 
-                                    </a>
-                                }
-                                else if (aggregationLine.TransactionType == TransactionItemType.Transfer)
-                                {
-                                    var transferTransaction = aggregationLine as TransferTransactionLine;
+                                        <a class="govuk-link" title="View details for the transaction on @date" href="@Url.Action("ProviderPaymentSummary", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId, ukPrn = paymentTransaction?.UkPrn, fromDate = fromDate, toDate = toDate })">
+                                            View <span class="govuk-visually-hidden"> for the transaction on @date</span>
+                                        </a>
+                                        break;
+                                    }
+                                    case TransactionItemType.Transfer:
+                                    {
+                                        var transferTransaction = aggregationLine as TransferTransactionLine;
 
-                                    var targetAccountPublicHashedId =
-                                        transferTransaction.TransactionAccountIsTransferSender ?
-                                            transferTransaction?.ReceiverAccountPublicHashedId :
-                                            transferTransaction?.SenderAccountPublicHashedId;
+                                        var targetAccountPublicHashedId =
+                                            transferTransaction.TransactionAccountIsTransferSender ?
+                                                transferTransaction?.ReceiverAccountPublicHashedId :
+                                                transferTransaction?.SenderAccountPublicHashedId;
 
-                                    <a class="govuk-link" title="View details for the transfer transaction on @date"
-                                       href="@Url.Action("TransferDetail", "EmployerAccountTransactions",
+                                        <a class="govuk-link" title="View details for the transfer transaction on @date"
+                                           href="@Url.Action("TransferDetail", "EmployerAccountTransactions",
                                                      new
                                                      {
                                                          HashedAccountId = Model.Data.Model.Data.HashedAccountId,
                                                          TargetAccountPublicHashedId = targetAccountPublicHashedId,
                                                          PeriodEnd = transferTransaction?.PeriodEnd
                                                      })">
-                                        Details <span class="govuk-visually-hidden"> for the transfer transaction on @date</span>
-                                    </a>
-
+                                            View <span class="govuk-visually-hidden"> for the transfer transaction on @date</span>
+                                        </a>
+                                        break;
+                                    }
                                 }
-
                             </td>
                         </tr>
                     }
                 </tbody>
             </table>
         }
-
-
         <nav class="govuk-pagination govuk-pagination--block" role="navigation">
             @if (!Model.Data.IsFirstMonthOfLevy && Model.Data.AccountHasPreviousTransactions)
             {
@@ -177,13 +183,12 @@
             </div>
             }
         </nav>
-
-
 @section breadcrumb {
     <div class="govuk-breadcrumbs">
         <ol class="govuk-breadcrumbs__list">
-            <li class="govuk-breadcrumbs__list-item"><a href="@Url.Action("Index", "EmployerAccountTransactions", new {HashedAccountId = Model.Data.Model.Data.HashedAccountId})" class="govuk-breadcrumbs__link">Finance</a></li>
-            <li class="govuk-breadcrumbs__list-item">Your transactions</li>
+            <li class="govuk-breadcrumbs__list-item"><a href="@UrlHelpers.EmployerAccountsAction("teams")" class="govuk-breadcrumbs__link">Home</a></li>
+            <li class="govuk-breadcrumbs__list-item"><a href="@Url.Action("Index", "EmployerAccountTransactions", new { HashedAccountId = Model.Data.Model.Data.HashedAccountId })" class="govuk-breadcrumbs__link">Funding and payments</a></li>
+            <li class="govuk-breadcrumbs__list-item">Transactions</li>
         </ol>
     </div>
 }

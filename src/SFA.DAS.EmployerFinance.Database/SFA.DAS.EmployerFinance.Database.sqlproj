@@ -168,6 +168,7 @@
     <Build Include="StoredProcedures\CreateExpiredFunds.sql" />
     <Build Include="UserDefinedTypes\ExpiredFundsTable.sql" />
     <Build Include="StoredProcedures\GetExpiredFunds.sql" />
+    <Build Include="StoredProcedures\GetLatestTransactionTypeTransactionIdsForAccount.sql" />
     <Build Include="Functions\GetPayrollExpiryMonth.sql" />
     <Build Include="Functions\IsInDateLevy.sql" />
     <None Include="Scripts\Manual\GenerateTestData\DataGenFramework\RemoveDataGenerationFramework.sql" />
@@ -200,10 +201,18 @@
     <Build Include="StoredProcedures\CreateDraftExpiredFunds.sql" />
     <Build Include="StoredProcedures\GetDraftExpiredFunds.sql" />
     <Build Include="StoredProcedures\CreateAccountTransfersV1.sql" />
+    <Build Include="StoredProcedures\GetTransferSenderAccountName.sql" />
     <Build Include="Tables\TransferConnectionInvitation.sql" />
     <Build Include="Tables\TransferConnectionInvitationChange.sql" />
     <Build Include="Tables\User.sql" />
     <Build Include="StoredProcedures\UpsertUser.sql" />
+    <Build Include="Tables\TransferStaging.sql" />
+    <Build Include="Tables\PaymentStaging.sql" />
+    <Build Include="StoredProcedures\TransferStagedToOperational.sql" />
+    <Build Include="Tables\PaymentMetaDataStaging.sql" />
+    <Build Include="Tables\JobRun.sql" />
+    <Build Include="Tables\WorkflowLog.sql" />
+    <Build Include="Tables\TransactionLineStaging.sql" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Database.publish.xml" />
@@ -211,6 +220,7 @@
     <None Include="Scripts\Manual\AML-2502-DeleteFullyFundedPayments.sql" />
     <None Include="Scripts\PreDeployment\AML-2505-PopulateNullProviderNames.sql" />
     <None Include="Scripts\PreDeployment\AML-2873_TransferPaymentDate.sql" />
+    <None Include="Scripts\PreDeployment\DeleteDuplicatePaymentMetaDataStagingRows.sql" />
     <None Include="Scripts\Manual\GenerateTestData\Notes.txt" />
     <None Include="Scripts\Manual\GenerateTestData\DataGenFramework\FrameworkCreatePayments.sql" />
     <None Include="Scripts\Manual\GenerateTestData\DataGenFramework\FrameworkCreateTransferPayments.sql" />
@@ -218,6 +228,7 @@
     <None Include="Scripts\Manual\GenerateTestData\DataGenFramework\ExampleScenario.sql" />
     <None Include="Scripts\Manual\GenerateTestData\ReadMe.md" />
     <Build Include="Tables\AccountLegalEntity.sql" />
+    <None Include="Scripts\PostDeployment\PaymentMetDataStagingConstraint.sql" />
   </ItemGroup>
   <ItemGroup>
     <RefactorLog Include="SFA.DAS.EAS.Levy.Database.refactorlog" />

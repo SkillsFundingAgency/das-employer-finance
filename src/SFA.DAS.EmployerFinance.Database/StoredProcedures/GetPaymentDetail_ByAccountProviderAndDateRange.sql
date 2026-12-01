@@ -13,8 +13,10 @@ AS
 		pm.ApprenticeshipCourseLevel AS CourseLevel,
 		pm.PathwayName,
 		pm.PathwayCode,
+		pm.LearningType,
 		MAX(pm.ApprenticeshipCourseStartDate) AS CourseStartDate,
 		MAX(pm.ProviderName) AS ProviderName,
+        MAX(t.TransferSenderAccountName) As SenderAccountName,
 		MIN(t.DateCreated) AS DateCreated,
 		SUM(CASE WHEN p.FundingSource IN (1, 5) THEN p.Amount END) * -1 AS LineAmount,
 		SUM(CASE WHEN p.FundingSource = 2 THEN p.Amount END) * -1 AS SfaCoInvestmentAmount,
@@ -27,4 +29,4 @@ AS
 	AND p.FundingSource IN (1, 2, 3, 5)
 	AND t.DateCreated >= @fromDate
 	AND t.DateCreated <= @toDate
-	GROUP BY p.PeriodEnd, pm.ApprenticeshipCourseName, pm.ApprenticeshipCourseLevel, pm.PathwayName, pm.PathwayCode
+	GROUP BY p.PeriodEnd, pm.ApprenticeshipCourseName, pm.ApprenticeshipCourseLevel, pm.PathwayName, pm.PathwayCode, pm.LearningType
