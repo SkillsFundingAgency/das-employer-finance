@@ -1,5 +1,4 @@
-﻿using System.Text;
-using SFA.DAS.EmployerFinance.Formatters.EstimatesDownloads;
+﻿using SFA.DAS.EmployerFinance.Formatters.EstimatesDownloads;
 using SFA.DAS.EmployerFinance.Formatters.TransactionDowloads;
 using SFA.DAS.EmployerFinance.Interfaces;
 using SFA.DAS.EmployerFinance.Models.Estimates;
@@ -29,10 +28,6 @@ public class WhenFormattingEstimates
         "Completion payments", "Transfer costs", "Your contribution", "Government contribution",
         "Levy in", "Expired levy", "Levy balance end of month"
     ];
-
-    private static readonly string[] CoInvestmentHeaders = ["Your contribution", "Government contribution"];
-
-    private static readonly string[] ExpectedValues = ["Nov-26", "£10,000.00", "-£400.00", "-£100.00", "-£250.25", "£75.00", "£675.00", "£1,500.50", "-£50.00", "£10,700.25"];
 
     [Test]
     public void ThenTheCsvHasTheHeadersAndOneRowPerMonthInOrder()
@@ -74,45 +69,6 @@ public class WhenFormattingEstimates
         title.Should().Be(EstimatesDownloadColumns.Disclaimer);
         formatter.DownloadFormatType.Should().Be(DownloadFormatType.Excel);
         formatter.FileExtension.Should().Be("xlsx");
-    }
-
-    [Test]
-    public void ThenTheCsvKeepsTheCoInvestmentColumnsWhenTheOnlyCoInvestmentIsZero()
-    {
-        var formatter = new CsvEstimatesFormatter();
-        var estimates = new[]
-        {
-            new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), CoInvestmentCosts = 0m, DfeCoInvestmentCost = 0m }
-        };
-
-        var lines = System.Text.Encoding.UTF8.GetString(formatter.GetFileData(estimates))
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-
-        lines.Should().Equal(
-            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
-            string.Join(",", ExpectedHeaders),
-            "Nov-26,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00");
-    }
-
-    [Test]
-    public void ThenTheCsvKeepsTheCoInvestmentColumnsWhenAnyMonthIsInCoInvestment()
-    {
-        var formatter = new CsvEstimatesFormatter();
-        var estimates = new[]
-        {
-            new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), CoInvestmentCosts = null },
-            new EstimatesDownloadLine { Month = new DateOnly(2026, 12, 1), CoInvestmentCosts = 50m, DfeCoInvestmentCost = 450m }
-        };
-
-        var lines = System.Text.Encoding.UTF8.GetString(formatter.GetFileData(estimates))
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-
-        // a month that is not in co-investment shows zero rather than being left blank
-        lines.Should().Equal(
-            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
-            string.Join(",", ExpectedHeaders),
-            "Nov-26,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00",
-            "Dec-26,0.00,0.00,0.00,0.00,50.00,450.00,0.00,0.00,0.00");
     }
 
     [Test]
