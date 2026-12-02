@@ -77,26 +77,6 @@ public class WhenFormattingEstimates
     }
 
     [Test]
-    public void ThenTheCsvHasNoCoInvestmentColumnsWhenNoMonthIsInCoInvestment()
-    {
-        var formatter = new CsvEstimatesFormatter();
-        var estimates = new[]
-        {
-            new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), LevyBalanceStartOfMonth = 100m, LevyIn = 10m, LevyBalanceEndOfMonth = 110m, DfeCoInvestmentCost = null },
-            new EstimatesDownloadLine { Month = new DateOnly(2026, 12, 1), LevyBalanceStartOfMonth = 110m, LevyIn = 10m, LevyBalanceEndOfMonth = 120m, DfeCoInvestmentCost = null }
-        };
-
-        var lines = System.Text.Encoding.UTF8.GetString(formatter.GetFileData(estimates))
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-
-        lines.Should().Equal(
-            "\"" + EstimatesDownloadColumns.Disclaimer + "\"",
-            string.Join(",", ExpectedHeaders.Except(CoInvestmentHeaders)),
-            "Nov-26,100.00,0.00,0.00,0.00,10.00,0.00,110.00",
-            "Dec-26,110.00,0.00,0.00,0.00,10.00,0.00,120.00");
-    }
-
-    [Test]
     public void ThenTheCsvKeepsTheCoInvestmentColumnsWhenTheOnlyCoInvestmentIsZero()
     {
         var formatter = new CsvEstimatesFormatter();
@@ -136,36 +116,12 @@ public class WhenFormattingEstimates
     }
 
     [Test]
-    public void ThenTheExcelWorksheetHasNoCoInvestmentColumnsWhenNoMonthIsInCoInvestment()
-    {
-        var excelService = new Mock<IExcelService>();
-        IReadOnlyList<ExcelColumn> columns = null;
-        List<object[]> rows = null;
-        excelService
-            .Setup(x => x.CreateExcelFile("Estimates", It.IsAny<IReadOnlyList<ExcelColumn>>(), It.IsAny<IEnumerable<object[]>>(), It.IsAny<string>()))
-            .Callback<string, IReadOnlyList<ExcelColumn>, IEnumerable<object[]>, string>((_, c, r, _) => { columns = c; rows = r.ToList(); })
-            .Returns([1]);
-        var formatter = new ExcelEstimatesFormatter(excelService.Object);
-        var estimate = new EstimatesDownloadLine
-        {
-            Month = new DateOnly(2026, 11, 1), LevyBalanceStartOfMonth = 100m, LearnerCosts = -20m, LevyIn = 10m, ExpiredLevy = -5m, LevyBalanceEndOfMonth = 85m
-        };
-
-        formatter.GetFileData([estimate]);
-
-        columns.Select(x => x.Header).Should().Equal(ExpectedHeaders.Except(CoInvestmentHeaders));
-        columns[0].NumberFormat.Should().Be("mmm-yy");
-        rows.Should().ContainSingle();
-        rows[0].Should().Equal(new DateTime(2026, 11, 1), 100m, -20m, 0m, 0m, 10m, -5m, 85m);
-    }
-
-    [Test]
     public void ThenCoInvestmentIsShownAsZeroWhenThereIsNone()
     {
         var estimate = new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), CoInvestmentCosts = null, DfeCoInvestmentCost = null };
 
-        EstimatesDownloadColumns.GetValues(estimate, includeCoInvestment: true)[5..7].Should().Equal("0.00", "0.00");
-        EstimatesDownloadColumns.GetCellValues(estimate, includeCoInvestment: true)[5..7].Should().Equal(0m, 0m);
+        EstimatesDownloadColumns.GetValues(estimate)[5..7].Should().Equal("0.00", "0.00");
+        EstimatesDownloadColumns.GetCellValues(estimate)[5..7].Should().Equal(0m, 0m);
     }
 
     [Test]
@@ -173,8 +129,8 @@ public class WhenFormattingEstimates
     {
         var estimate = new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), CoInvestmentCosts = 0m, DfeCoInvestmentCost = 0m };
 
-        EstimatesDownloadColumns.GetValues(estimate, includeCoInvestment: true)[5..7].Should().Equal("0.00", "0.00");
-        EstimatesDownloadColumns.GetCellValues(estimate, includeCoInvestment: true)[5..7].Should().Equal(0m, 0m);
+        EstimatesDownloadColumns.GetValues(estimate)[5..7].Should().Equal("0.00", "0.00");
+        EstimatesDownloadColumns.GetCellValues(estimate)[5..7].Should().Equal(0m, 0m);
     }
 
     [Test]
@@ -182,8 +138,8 @@ public class WhenFormattingEstimates
     {
         var estimate = new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), CoInvestmentCosts = 13.37m, DfeCoInvestmentCost = 120.333m };
 
-        EstimatesDownloadColumns.GetValues(estimate, includeCoInvestment: true)[6].Should().Be("120.33");
-        EstimatesDownloadColumns.GetCellValues(estimate, includeCoInvestment: true)[6].Should().Be(120.333m);
+        EstimatesDownloadColumns.GetValues(estimate)[6].Should().Be("120.33");
+        EstimatesDownloadColumns.GetCellValues(estimate)[6].Should().Be(120.333m);
     }
 
     [Test]
@@ -191,7 +147,7 @@ public class WhenFormattingEstimates
     {
         var estimate = new EstimatesDownloadLine { Month = new DateOnly(2026, 11, 1), LevyIn = 10.005m, LearnerCosts = -20.3333m };
 
-        var values = EstimatesDownloadColumns.GetValues(estimate, includeCoInvestment: true);
+        var values = EstimatesDownloadColumns.GetValues(estimate);
 
         values[7].Should().Be("10.01");
         values[2].Should().Be("-20.33");
