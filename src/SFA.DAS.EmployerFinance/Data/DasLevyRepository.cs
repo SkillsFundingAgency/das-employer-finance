@@ -554,6 +554,25 @@ public class DasLevyRepository(
         return result.ToList();
     }
 
+    public Task<decimal> GetLatestLevyDeclarationTotal(
+        long accountId,
+        string currentPayrollYear,
+        string previousPayrollYear,
+        int currentPayrollMonth)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@AccountId", accountId, DbType.Int64);
+        parameters.Add("@CurrentPayrollYear", currentPayrollYear, DbType.String);
+        parameters.Add("@PreviousPayrollYear", previousPayrollYear, DbType.String);
+        parameters.Add("@CurrentPayrollMonth", currentPayrollMonth, DbType.Int32);
+
+        return db.Value.Database.GetDbConnection().ExecuteScalarAsync<decimal>(
+            sql: "[employer_financial].[GetLatestLevyDeclarationTotalByAccountId]",
+            param: parameters,
+            transaction: db.Value.Database.CurrentTransaction?.GetDbTransaction(),
+            commandType: CommandType.StoredProcedure);
+    }
+
     public async Task<List<string>> GetAccountPayeSchemesCurrentlyCeased(long accountId)
     {
         var parameters = new DynamicParameters();
