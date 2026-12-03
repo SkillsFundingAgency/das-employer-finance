@@ -59,4 +59,49 @@ public class ExcelService : IExcelService
         
         return stream.ToArray();
     }
+
+    public byte[] CreateExcelFile(string worksheetName, IReadOnlyList<ExcelColumn> columns, IEnumerable<object[]> rows, string title = null)
+    {
+        using var stream = new MemoryStream();
+        using (var workbook = new XLWorkbook())
+        {
+            var worksheet = workbook.Worksheets.Add(worksheetName);
+
+            var headerRowNumber = title is null ? 1 : 2;
+
+            if (title is not null)
+            {
+                worksheet.Cell(1, 1).Value = title;
+            }
+
+            for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
+            {
+                worksheet.Cell(headerRowNumber, columnIndex + 1).Value = columns[columnIndex].Header;
+            }
+
+            var rowNumber = headerRowNumber + 1;
+            foreach (var row in rows)
+            {
+                for (var columnIndex = 0; columnIndex < row.Length; columnIndex++)
+                {
+                    var cell = worksheet.Cell(rowNumber, columnIndex + 1);
+                    cell.Value = XLCellValue.FromObject(row[columnIndex]);
+
+                    if (columns[columnIndex].NumberFormat is { } numberFormat)
+                    {
+                        cell.Style.NumberFormat.Format = numberFormat;
+                    }
+                }
+
+                rowNumber++;
+            }
+
+            worksheet.Columns().AdjustToContents(headerRowNumber);
+            workbook.SaveAs(stream);
+        }
+
+        stream.Position = 0;
+
+        return stream.ToArray();
+    }
 }
