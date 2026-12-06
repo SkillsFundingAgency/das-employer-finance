@@ -24,7 +24,9 @@ public class PaymentsController(StagingOrchestrator stagingOrchestrator,
         var response = await stagingOrchestrator.IngestBulkPayments(request);
 
         if (response.HasValidationErrors)
+        {
             return BadRequest(response.ValidationErrors);
+        }
 
         if (response.ConflictingPaymentIds.Count > 0)
             return Conflict(new { paymentIds = response.ConflictingPaymentIds });
