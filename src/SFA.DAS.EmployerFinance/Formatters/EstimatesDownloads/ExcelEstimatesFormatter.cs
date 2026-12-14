@@ -19,18 +19,17 @@ public class ExcelEstimatesFormatter(IExcelService excelService) : IEstimatesFor
     public byte[] GetFileData(IEnumerable<EstimatesDownloadLine> estimates)
     {
         var lines = estimates.ToList();
-        var includeCoInvestment = EstimatesDownloadColumns.HasCoInvestment(lines);
 
         return excelService.CreateExcelFile(
             WorksheetName,
-            GetColumns(includeCoInvestment),
-            lines.Select(x => EstimatesDownloadColumns.GetCellValues(x, includeCoInvestment)),
+            GetColumns(),
+            lines.Select(EstimatesDownloadColumns.GetCellValues),
             EstimatesDownloadColumns.Disclaimer);
     }
 
-    private static List<ExcelColumn> GetColumns(bool includeCoInvestment)
+    private static List<ExcelColumn> GetColumns()
     {
-        var headers = EstimatesDownloadColumns.GetHeaders(includeCoInvestment);
+        var headers = EstimatesDownloadColumns.GetHeaders();
 
         return
         [

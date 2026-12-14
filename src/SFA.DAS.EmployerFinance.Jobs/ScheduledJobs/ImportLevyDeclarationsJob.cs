@@ -10,7 +10,7 @@ public class ImportLevyDeclarationsJob(
     IEmployerAccountRepository accountRepository,
     IPayeRepository payeRepository)
 {
-    public async Task Run([TimerTrigger("0 0 15 23 * *")] TimerInfo timer, ILogger logger)
+    public async Task Run([TimerTrigger("0 0 15 21 * *")] TimerInfo timer, ILogger logger)
     {
         logger.LogInformation("Starting {TypeName}", nameof(ImportLevyDeclarationsJob));
         var employerAccounts = await accountRepository.GetAll();
