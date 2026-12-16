@@ -34,6 +34,7 @@ public interface IDasLevyRepository
     Task<int> TransferStagedToOperational(long accountId, string periodEndRef);
     Task<string> FindHistoricalProviderName(long ukprn);
     Task<List<LevyDeclarationItem>> GetAccountLevyDeclarations(long accountId);
+    Task<decimal> GetLatestLevyDeclarationTotal(long accountId, string currentPayrollYear, string previousPayrollYear, int currentPayrollMonth);
     Task<List<LevyDeclarationItem>> GetAccountLevyDeclarationsByDateRange(long accountId, DateOnly fromDate, DateOnly toDate, List<string> emprefs);
     Task<List<LevyDeclarationItem>> GetAccountLevyDeclaredForPreviousMonths(long accountId, int months);
     Task<List<LevyDeclarationItem>> GetAccountLevySpentForPreviousMonths(long accountId, int months);
