@@ -67,7 +67,8 @@ internal class WhenGettingProjectionIfUpdated
             Mock.Of<IAuthenticationOrchestrator>(),
             Mock.Of<IGovAuthEmployerAccountService>(),
             _mockOuterApiService.Object,
-            new EmployerFinanceWebConfiguration());
+            new EmployerFinanceWebConfiguration(),
+            Mock.Of<IFeature>());
     }
 
     private void SetupStatus(DateTime lastSuccessfulImportDate) =>
