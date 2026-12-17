@@ -152,7 +152,7 @@
     <div class="govuk-breadcrumbs">
         <ol class="govuk-breadcrumbs__list">
             <li class="govuk-breadcrumbs__list-item"><a href="@UrlHelpers.EmployerAccountsAction("teams")" class="govuk-breadcrumbs__link">Home</a></li>
-            <li class="govuk-breadcrumbs__list-item"><a asp-route="@RouteNames.FinanceIndex" asp-route-hashedAccountId="@ViewContext.RouteData.Values[RouteValueKeys.HashedAccountId]" class="govuk-breadcrumbs__link">Funding and payments</a></li>
+            <li class="govuk-breadcrumbs__list-item"><a asp-route="@RouteNames.FinanceIndex" asp-route-hashedAccountId="@ViewContext.RouteData.Values[RouteValueKeys.HashedAccountId]" class="govuk-breadcrumbs__link">@(Model.FundingProjectionEnabled ? "Current and estimated levy funds" : "Funding and payments")</a></li>
             <li class="govuk-breadcrumbs__list-item">@ViewBag.Title</li>
         </ol>
     </div>
