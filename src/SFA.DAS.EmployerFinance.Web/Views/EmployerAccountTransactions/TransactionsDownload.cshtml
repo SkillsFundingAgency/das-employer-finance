@@ -24,50 +24,12 @@
 
 <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-        @if (DateTime.UtcNow >= new DateTime(2026,09,01))
-        {
-            <div class="govuk-notification-banner" role="region" aria-labelledby="govuk-notification-import"
-                 data-module="govuk-notification-banner">
-                <div class="govuk-notification-banner__header">
-                    <h2 class="govuk-notification-banner__title" id="govuk-notification-import">
-                        Important
-                    </h2>
-                </div>
-                <div class="govuk-notification-banner__content">
-                    <h3 class="govuk-notification-banner__heading">
-                        Reports data has changed.
-                    </h3>
-                    <p class="govuk-body">The data fields you receive in your reports changed on 1 September 2026.</p>
-                    <p class="govuk-body">
-                        <a class="govuk-notification-banner__link" asp-route="@RouteNames.DownloadTransactionsReportV2">View the data specification (opens in new tab)</a> for detailed information.
-                    </p>
-                </div>
-            </div>
-        }
-        else
-        {
-            <div class="govuk-notification-banner" role="region" aria-labelledby="govuk-notification-banner-title" data-module="govuk-notification-banner">
-                <div class="govuk-notification-banner__header">
-                    <h2 class="govuk-notification-banner__title" id="govuk-notification-banner-title">
-                        Important
-                    </h2>
-                </div>
-                <div class="govuk-notification-banner__content">
-                    <p class="govuk-notification-banner__heading">
-                        Reports data is changing
-                    </p>
-                    <p class="govuk-body">Version 2 of the transactions download data is now available. It will replace version 1 on 1 September 2026.</p>
-                </div>
-            </div>
-        }
+        
         
         <h1 class="govuk-heading-xl">Download transactions</h1>
         <p>Create a report of your transactions for a chosen date range.</p>
-        @if (DateTime.UtcNow < new DateTime(2026,9,01))
-        {
-            <p><a asp-route="@RouteNames.DownloadTransactionsReportV2" target="_blank" class="govuk-link govuk-link--no-visited-state">View the data specification (opens in new tab)</a> to understand the data we provide.</p>    
-        }
-             
+        <p><a asp-route="@RouteNames.DownloadTransactionsReportV2" target="_blank" class="govuk-link govuk-link--no-visited-state">View the data specification (opens in new tab)</a> to understand the data we provide.</p>    
+            
 
         @using (Html.BeginForm("TransactionsDownload", "EmployerAccountTransactions", new { hashedAccountId }, FormMethod.Post, true, new { novalidate = "novalidate" }))
         {
