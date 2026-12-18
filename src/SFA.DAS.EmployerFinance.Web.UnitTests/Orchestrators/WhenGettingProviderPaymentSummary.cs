@@ -46,7 +46,8 @@ public class WhenGettingProviderPaymentSummary
             Mock.Of<IAuthenticationOrchestrator>(),
             Mock.Of<IGovAuthEmployerAccountService>(),
             Mock.Of<IOuterApiService>(), 
-            Mock.Of<EmployerFinanceWebConfiguration>());
+            Mock.Of<EmployerFinanceWebConfiguration>(),
+            Mock.Of<IFeature>());
     }
 
     [Test]

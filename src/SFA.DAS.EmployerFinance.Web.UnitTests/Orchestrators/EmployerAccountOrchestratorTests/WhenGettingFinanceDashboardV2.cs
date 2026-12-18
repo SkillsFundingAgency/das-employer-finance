@@ -129,7 +129,8 @@ internal class WhenGettingFinanceDashboardV2
             _mockAuthenticationOrchestrator.Object,
             _mockAccountService.Object,
             _mockOuterApiService.Object,
-            _configuration);
+            _configuration,
+            Mock.Of<IFeature>());
     }
 
     [Test]

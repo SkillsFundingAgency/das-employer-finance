@@ -187,7 +187,7 @@
     <div class="govuk-breadcrumbs">
         <ol class="govuk-breadcrumbs__list">
             <li class="govuk-breadcrumbs__list-item"><a href="@UrlHelpers.EmployerAccountsAction("teams")" class="govuk-breadcrumbs__link">Home</a></li>
-            <li class="govuk-breadcrumbs__list-item"><a href="@Url.Action("Index", "EmployerAccountTransactions", new { HashedAccountId = Model.Data.Model.Data.HashedAccountId })" class="govuk-breadcrumbs__link">Funding and payments</a></li>
+            <li class="govuk-breadcrumbs__list-item"><a href="@Url.Action("Index", "EmployerAccountTransactions", new { HashedAccountId = Model.Data.Model.Data.HashedAccountId })" class="govuk-breadcrumbs__link">@(Model.Data.FundingProjectionEnabled ? "Current and estimated levy funds" : "Funding and payments")</a></li>
             <li class="govuk-breadcrumbs__list-item">Transactions</li>
         </ol>
     </div>
