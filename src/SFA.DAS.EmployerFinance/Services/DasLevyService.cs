@@ -1,7 +1,6 @@
 ﻿using SFA.DAS.EmployerFinance.Models.Transaction;
 using SFA.DAS.EmployerFinance.Models.Transfers;
 using SFA.DAS.EmployerFinance.Data.Contracts;
-using SFA.DAS.EmployerFinance.Models.Levy;
 using SFA.DAS.EmployerFinance.Extensions;
 using SFA.DAS.EmployerFinance.Services.Contracts;
 using SFA.DAS.EmployerFinance.Interfaces;
@@ -108,50 +107,17 @@ public class DasLevyService(
         return transactionRepository.GetTotalSpendForLastYear(accountId);
     }
 
-    public async Task<decimal> GetLatestLevyDeclaration(long accountId)
+    public Task<decimal> GetLatestLevyDeclaration(long accountId)
     {
-        var declarations = await dasLevyRepository.GetAccountLevyDeclarations(accountId);
-        if (declarations == null)
-        {
-            return 0;
-        }
+        var now = currentDateTime.Now;
+        var (currentPayrollYear, currentPayrollMonth) = GetPayrollYearAndMonthForLastMonth(now);
+        var previousPayrollYear = now.AddYears(-1).ToPayrollYearString();
 
-        var forecastDeclarations = GetForecastDeclarations(declarations);
-        var fundsInMonthly = forecastDeclarations.Sum(fd => fd.TotalAmount);
-        return fundsInMonthly;
-    }
-
-    private List<LevyDeclarationItem> GetForecastDeclarations(IEnumerable<LevyDeclarationItem> declarations)
-    {
-        var groupedDeclarations = declarations.GroupBy(x => x.EmpRef).ToList();
-        var (currentPayrollYear, currentPayrollMonth) = GetPayrollYearAndMonthForLastMonth(currentDateTime.Now);
-        var previousPayrollYear = currentDateTime.Now.AddYears(-1).ToPayrollYearString();
-
-        var forecastDeclarations = new List<LevyDeclarationItem>();
-
-        foreach (var group in groupedDeclarations)
-        {
-            var forecastDeclaration = group
-                .Where(x => IsRecentDeclaration(x, currentPayrollYear, currentPayrollMonth, previousPayrollYear))
-                .OrderByDescending(x => x.PayrollYear)
-                .ThenByDescending(x => x.PayrollMonth)
-                .Take(2)
-                .FirstOrDefault();
-
-            if (forecastDeclaration != null)
-            {
-                forecastDeclarations.Add(forecastDeclaration);
-            }
-        }
-
-        return forecastDeclarations;
-    }
-
-    private static bool IsRecentDeclaration(LevyDeclarationItem declaration, string currentPayrollYear, int currentPayrollMonth, string previousPayrollYear)
-    {
-        return ((declaration.PayrollYear == currentPayrollYear && declaration.PayrollMonth >= currentPayrollMonth - 3)
-               || (declaration.PayrollYear == previousPayrollYear && declaration.PayrollMonth > 9))
-               && declaration.TotalAmount > 0;
+        return dasLevyRepository.GetLatestLevyDeclarationTotal(
+            accountId,
+            currentPayrollYear,
+            previousPayrollYear,
+            currentPayrollMonth);
     }
 
     private static (string, int) GetPayrollYearAndMonthForLastMonth(DateTime currentDate)
