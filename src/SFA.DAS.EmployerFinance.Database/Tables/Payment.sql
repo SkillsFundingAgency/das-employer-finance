@@ -69,3 +69,6 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_Payment_UkprnAccountId] ON [employer_financial].[Payment] ([AccountId], [Ukprn]) WITH (ONLINE = ON)
 GO
+
+CREATE NONCLUSTERED INDEX [IX_Payment_ApprenticeshipId_AccountId] ON [employer_financial].[Payment] ([ApprenticeshipId], [AccountId]) INCLUDE ([Ukprn], [Uln], [PeriodEnd], [DeliveryPeriodMonth], [DeliveryPeriodYear], [CollectionPeriodMonth], [CollectionPeriodYear], [FundingSource], [TransactionType], [Amount], [DateImported]) WITH (ONLINE = ON)
+GO

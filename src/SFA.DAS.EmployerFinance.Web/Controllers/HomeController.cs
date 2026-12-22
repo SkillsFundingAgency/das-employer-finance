@@ -105,13 +105,18 @@ public class HomeController : Controller
     public async Task<IActionResult> SigninStubPost()
     {
             
-        var claims = await _stubAuthenticationService.GetStubSignInClaims(new StubAuthUserDetails
+        var result = await _stubAuthenticationService.GetStubSignInClaims(new StubAuthUserDetails
         {
             Email = _config["StubEmail"],
             Id = _config["StubId"]
         });
 
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, claims,
+        if (result.ResponseHandled)
+        {
+            return new EmptyResult();
+        }
+
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, result.Principal,
             new AuthenticationProperties());
             
         return RedirectToRoute("Signed-in-stub");
