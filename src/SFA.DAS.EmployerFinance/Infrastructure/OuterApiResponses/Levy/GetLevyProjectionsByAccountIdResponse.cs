@@ -5,7 +5,7 @@ namespace SFA.DAS.EmployerFinance.Infrastructure.OuterApiResponses.Levy;
 public sealed record GetLevyProjectionsByAccountIdResponse
 {
     public long AccountId { get; init; }
-    [JsonProperty("lastSuccessfulImportDate")]
+    [JsonProperty("updatedDate")]
     public DateTime LastRefreshDateTime { get; set; }
     public DateTime? DateEstimateEntersCoinvestment { get; set; }
     public GetLevySummaryByAccountIdResponse Summary { get; set; }
