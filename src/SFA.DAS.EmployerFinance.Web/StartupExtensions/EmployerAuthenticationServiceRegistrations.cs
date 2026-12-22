@@ -1,6 +1,7 @@
 ﻿using SFA.DAS.EmployerFinance.Services;
 using SFA.DAS.EmployerFinance.Web.Authentication;
 using SFA.DAS.GovUK.Auth.Authentication;
+using PolicyNames = SFA.DAS.EmployerFinance.Web.Authentication.PolicyNames;
 using SFA.DAS.GovUK.Auth.Employer;
 using SFA.DAS.GovUK.Auth.Services;
 using EmployerClaims = SFA.DAS.EmployerFinance.Infrastructure.EmployerClaims;
