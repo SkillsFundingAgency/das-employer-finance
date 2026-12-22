@@ -23,4 +23,5 @@ public class TransactionViewResultViewModel
     public bool IsLatestMonth => _currentYear <= Year && _currentMonth <= Month;
     public bool IsFirstMonthOfLevy => Year <= 2017 && Month <= 4;
     public bool AccountHasPreviousTransactions { get; set; }
+    public bool FundingProjectionEnabled { get; set; }
 }

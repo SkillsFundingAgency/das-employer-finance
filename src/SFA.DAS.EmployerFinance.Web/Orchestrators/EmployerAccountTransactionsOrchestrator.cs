@@ -4,6 +4,7 @@ using SFA.DAS.EmployerFinance.Configuration;
 using SFA.DAS.EmployerFinance.Infrastructure.OuterApiResponses.Levy;
 using SFA.DAS.EmployerFinance.Interfaces;
 using SFA.DAS.EmployerFinance.Models;
+using SFA.DAS.EmployerFinance.Models.FeatureToggle;
 using SFA.DAS.EmployerFinance.Models.Levy;
 using SFA.DAS.EmployerFinance.Models.Transaction;
 using SFA.DAS.EmployerFinance.Queries.FindAccountCoursePayments;
@@ -33,7 +34,8 @@ public class EmployerAccountTransactionsOrchestrator(
     IAuthenticationOrchestrator authenticationOrchestrator,
     IGovAuthEmployerAccountService accountService,
     IOuterApiService outerApiService,
-    EmployerFinanceWebConfiguration configuration)
+    EmployerFinanceWebConfiguration configuration,
+    IFeature feature)
     : IEmployerAccountTransactionsOrchestrator
 {
     private const short Months = 6;
@@ -166,6 +168,7 @@ public class EmployerAccountTransactionsOrchestrator(
         {
             HashedAccountId = hashedAccountId,
             LastUpdatedUtc = projections.LastRefreshDateTime,
+            LastSuccessfulImportUtc = projections.LastSuccessfulImportDate,
             MonthEstimates = monthEstimates,
             DateEstimateEntersCoinvestment = projections.DateEstimateEntersCoinvestment
         };
@@ -475,7 +478,8 @@ public class EmployerAccountTransactionsOrchestrator(
                 Model = viewModel,
                 Month = aggregatedTransactions.Month,
                 Year = aggregatedTransactions.Year,
-                AccountHasPreviousTransactions = aggregatedTransactions.AccountHasPreviousTransactions
+                AccountHasPreviousTransactions = aggregatedTransactions.AccountHasPreviousTransactions,
+                FundingProjectionEnabled = feature.IsFeatureEnabled(FeatureNames.LevyProjectionTransparency)
             }
         };
     }

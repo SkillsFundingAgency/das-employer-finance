@@ -21,7 +21,9 @@ public class TransactionDownloadViewModel
     
     [Required]
     public string Version { get; set; }
-    
+
+    public bool FundingProjectionEnabled { get; set; }
+
     public static Dictionary<string, int> BuildPropertyOrderDictionary()
     {
         var propertyOrderDictionary = new Dictionary<string, int>

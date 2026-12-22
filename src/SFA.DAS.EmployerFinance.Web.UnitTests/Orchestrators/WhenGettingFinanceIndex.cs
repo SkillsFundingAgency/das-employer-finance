@@ -72,7 +72,8 @@ public class WhenGettingFinanceIndex
             _authenticationService.Object,
             _userAccountService.Object,
             Mock.Of<IOuterApiService>(), 
-            _configuration.Object);
+            _configuration.Object,
+            Mock.Of<IFeature>());
     }
 
     [TestCase("0", false, TestName = "Non-Levy Employer returned")]
