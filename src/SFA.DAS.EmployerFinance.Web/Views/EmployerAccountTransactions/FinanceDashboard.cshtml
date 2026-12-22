@@ -6,7 +6,7 @@
 @{
     ViewBag.PageID = "finance";
     ViewBag.Section = "finance";
-    ViewBag.Title = "Funding and payments";
+    ViewBag.Title = Model.Data.IsLevyEmployer ? "Current and estimated levy funds" : "Funding and payments";
     ViewBag.GaData.Vpv = "/finance/home";
     ViewBag.ZenDeskLabel = "eas-finance";
 

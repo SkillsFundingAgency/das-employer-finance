@@ -55,7 +55,7 @@ public class EmployerAccountTransactionsController(
     [Route("finance/downloadtransactions", Name = RouteNames.DownloadTransactionsGet)]
     public ActionResult TransactionsDownload()
     {
-        return View(new TransactionDownloadViewModel());
+        return View(new TransactionDownloadViewModel{FundingProjectionEnabled = feature.IsFeatureEnabled(FeatureNames.LevyProjectionTransparency)});
     }
 
     [HttpPost]
