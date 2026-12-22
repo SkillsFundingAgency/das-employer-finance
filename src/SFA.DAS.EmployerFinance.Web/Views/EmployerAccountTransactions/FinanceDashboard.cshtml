@@ -27,6 +27,21 @@
 }
 @if (Model.Data.IsLevyEmployer)
 {
+    if (DateTime.UtcNow < new DateTime(2026, 2, 1))
+    {
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-two-thirds">
+                <div class="govuk-notification-banner" data-module="govuk-notification-banner" role="region" data-govuk-notification-banner-init="">
+                    <div class="govuk-notification-banner__header">
+                        <h2 class="govuk-notification-banner__title" id="banner">Important</h2></div>
+                    <div class="govuk-notification-banner__content">
+                        <h3 class="govuk-notification-banner__heading">Help us improve how you plan levy spending. <a class="govuk-link" href="https://dferesearch.fra1.qualtrics.com/jfe/form/SV_4PDCpFGiaakD0Xk" target="_blank">Complete our short survey (opens in new tab).</a></h3>
+                    </div>
+                </div>
+            </div>
+        </div>    
+    }
+       
     <h1 class="govuk-heading-xl govuk-!-margin-bottom-9">Your current and estimated levy funds</h1>
     <p class="govuk-body">
         The <b>Growth and Skills Levy</b> is a 0.5% contribution from employers with a £3m+ pay bill. Employers can use these funds to cover the costs of Growth and Skills training. Read more about <a href="https://www.gov.uk/government/publications/apprenticeship-funding/apprenticeship-funding" target="_blank" rel="noopener noreferrer" class="govuk-link">how the levy works (opens in new tab)</a>.
@@ -34,7 +49,7 @@
     <p class="govuk-body">
         From August 2026, you can use these funds within 12 months. Funds added before this date will expire after 24 months. We return unused funds to support Growth and Skills training.
     </p>
-
+    
     <div class="app-statement">
         <h2 class="govuk-heading-xl govuk-!-margin-bottom-2">Summary</h2>
         <p class="govuk-body">An overview of your account's levy activity.</p>
