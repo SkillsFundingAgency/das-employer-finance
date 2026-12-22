@@ -168,6 +168,7 @@ public class EmployerAccountTransactionsOrchestrator(
         {
             HashedAccountId = hashedAccountId,
             LastUpdatedUtc = projections.LastRefreshDateTime,
+            LastSuccessfulImportUtc = projections.LastSuccessfulImportDate,
             MonthEstimates = monthEstimates,
             DateEstimateEntersCoinvestment = projections.DateEstimateEntersCoinvestment
         };

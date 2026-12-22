@@ -31,6 +31,7 @@ internal class WhenGettingFinanceDashboardV2
     private const short Months = 6;
 
     private DateTime _lastRefreshDateTime;
+    private DateTime _lastSuccessfulImportDate;
 
     [SetUp]
     public void Arrange()
@@ -45,6 +46,7 @@ internal class WhenGettingFinanceDashboardV2
         _mockOuterApiService = new Mock<IOuterApiService>();
         _configuration = new EmployerFinanceWebConfiguration { ShowLevyTransparency = true };
         _lastRefreshDateTime = DateTime.UtcNow;
+        _lastSuccessfulImportDate = _lastRefreshDateTime.AddMinutes(-5);
 
         _mockEncodingService
             .Setup(x => x.Decode(HashedAccountId, EncodingType.AccountId))
@@ -114,6 +116,7 @@ internal class WhenGettingFinanceDashboardV2
                     }
                 },
                 LastRefreshDateTime = _lastRefreshDateTime,
+                LastSuccessfulImportDate = _lastSuccessfulImportDate,
             });
 
         _mockCurrentTime
@@ -351,6 +354,15 @@ internal class WhenGettingFinanceDashboardV2
         var result = await _orchestrator.GetFinanceDashboardV2(HashedAccountId);
 
         result.Data.Estimates!.LastUpdatedUtc.Should().Be(_lastRefreshDateTime);
+    }
+
+    [Test]
+    public async Task Then_The_Last_Successful_Import_Date_From_The_Projections_Is_Mapped_To_The_Estimates()
+    {
+        var result = await _orchestrator.GetFinanceDashboardV2(HashedAccountId);
+
+        result.Data.Estimates!.LastSuccessfulImportUtc.Should().Be(_lastSuccessfulImportDate);
+        result.Data.Estimates.HasProjection.Should().BeTrue();
     }
 
     [Test]

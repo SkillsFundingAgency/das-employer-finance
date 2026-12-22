@@ -6,7 +6,8 @@ public class EstimatesViewModel
 {
     public string HashedAccountId { get; set; }
     public DateTime LastUpdatedUtc { get; set; }
-    public bool HasProjection => LastUpdatedUtc != DateTime.MinValue;
+    public DateTime LastSuccessfulImportUtc { get; set; }
+    public bool HasProjection => LastSuccessfulImportUtc != DateTime.MinValue;
     public string LastUpdatedUtcLabel => $"Last updated at {LastUpdatedUtc.ToGmtStandardTime().ToGdsTimeFormatFull()} on {LastUpdatedUtc.ToGmtStandardTime().ToGdsFormatFull()}";
     public List<MonthEstimateViewModel> MonthEstimates { get; set; }
     public DateTime? DateEstimateEntersCoinvestment { get; set; }

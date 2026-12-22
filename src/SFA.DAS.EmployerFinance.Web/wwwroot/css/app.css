@@ -550,6 +550,14 @@
     align-items: center;
 }
 
+.app-js-show {
+    display: none;
+}
+
 .js-enabled .app-js-hidden {
     display: none;
+}
+
+.js-enabled .app-js-show {
+    display: block;
 }

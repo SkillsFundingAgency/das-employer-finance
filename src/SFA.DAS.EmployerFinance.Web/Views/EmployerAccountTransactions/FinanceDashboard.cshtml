@@ -110,7 +110,7 @@
         <div id="finance-estimates-status" class="govuk-visually-hidden" aria-live="polite"></div>
         <div id="finance-estimates"
              data-estimates-url="@Url.RouteUrl(RouteNames.FinanceEstimates, new { hashedAccountId = Model.Data.HashedAccountId })"
-             data-last-updated="@Model.Data.Estimates.LastUpdatedUtc.Ticks">
+             data-last-updated="@Model.Data.Estimates.LastSuccessfulImportUtc.Ticks">
             <partial name="_FinanceDashboardEstimates" model="Model.Data.Estimates" />
         </div>
     </div>

@@ -1,4 +1,4 @@
-using SFA.DAS.EAS.Account.Api.Client;
+﻿using SFA.DAS.EAS.Account.Api.Client;
 using SFA.DAS.EmployerFinance.Configuration;
 using SFA.DAS.EmployerFinance.Infrastructure.OuterApiResponses.Levy;
 using SFA.DAS.EmployerFinance.Interfaces;
@@ -38,6 +38,7 @@ internal class WhenGettingProjectionIfUpdated
             .ReturnsAsync(new GetLevyProjectionsByAccountIdResponse
             {
                 LastRefreshDateTime = NewImportDate,
+                LastSuccessfulImportDate = NewImportDate,
                 DateEstimateEntersCoinvestment = new DateTime(2027, 3, 1),
                 Summary = new GetLevySummaryByAccountIdResponse
                 {
@@ -107,6 +108,7 @@ internal class WhenGettingProjectionIfUpdated
         result.Should().NotBeNull();
         result.HashedAccountId.Should().Be(HashedAccountId);
         result.Estimates!.LastUpdatedUtc.Should().Be(NewImportDate);
+        result.Estimates.LastSuccessfulImportUtc.Should().Be(NewImportDate);
         result.Estimates.DateEstimateEntersCoinvestment.Should().Be(new DateTime(2027, 3, 1));
         result.Estimates.MonthEstimates.Should().BeEquivalentTo(
         [

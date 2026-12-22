@@ -7,6 +7,8 @@ public sealed record GetLevyProjectionsByAccountIdResponse
     public long AccountId { get; init; }
     [JsonProperty("updatedDate")]
     public DateTime LastRefreshDateTime { get; set; }
+    [JsonProperty("lastSuccessfulImportDate")]
+    public DateTime LastSuccessfulImportDate { get; set; }
     public DateTime? DateEstimateEntersCoinvestment { get; set; }
     public GetLevySummaryByAccountIdResponse Summary { get; set; }
     public List<MonthlyFundingBreakdown> Projections { get; init; } = [];

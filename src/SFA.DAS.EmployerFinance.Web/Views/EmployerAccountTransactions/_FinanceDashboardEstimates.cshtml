@@ -12,6 +12,14 @@
     {
         <a href="@Url.RouteUrl(RouteNames.FinanceIndex, new { hashedAccountId = Model.HashedAccountId })"
            role="button" draggable="false" class="govuk-button govuk-!-margin-bottom-0 app-js-hidden" data-module="govuk-button">Add timeline</a>
+        
+        <div class="govuk-grid-row app-js-show">
+            <div class="govuk-grid-column-three-quarters">
+                <div class="govuk-inset-text app-finance-figure-no-border govuk-!-margin-top-8 govuk-!-margin-bottom-2">
+                    <p>Your estimates will appear once we have your data.</p>
+                </div>    
+            </div>
+        </div>
     }
     else
     {
