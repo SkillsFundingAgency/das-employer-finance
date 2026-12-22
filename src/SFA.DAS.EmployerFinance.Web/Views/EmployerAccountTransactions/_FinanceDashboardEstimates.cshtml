@@ -50,9 +50,9 @@
                                 @if (month.InCoInvestment)
                                 {
                                     <hr class="govuk-section-break govuk-section-break--visible"/>
-                                    <line-item text="Co-investment payments" value="@month.CoInvestmentTotal.ToString("C0", culture)">
+                                    <line-item text="Co-investment" value="@month.CoInvestmentTotal.ToString("C0", culture)">
+                                        <sub-item text="Your contribution" value="@month.CoInvestmentCosts!.Value.ToString("C0", culture)"/>
                                         <sub-item text="Government contribution" value="@month.DfeCoInvestmentCost.ToString("C0", culture)"/>
-                                        <sub-item text="Your payment" value="@month.CoInvestmentCosts!.Value.ToString("C0", culture)"/>
                                     </line-item>
                                 }   
 
